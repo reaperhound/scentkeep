@@ -1,7 +1,7 @@
 // @ts-nocheck -- vendored upstream JavaScript; typed adapter lives in ../../sakuga.ts.
 // Sakuga VFX effects engine, Copyright (c) 2026 Justin Finkelman, MIT.
 // Source: https://github.com/finktheartist/sakuga-vfx (gallery core, retrieved 2026-11-25).
-// Adapted: palette reads Scentkeep tokens; unused custom-element base removed; canvas uses container-safe sizing.
+// Adapted: token palette, bounded canvas and particle budgets, idle/visibility cleanup; unused custom-element base removed.
 // License: ./LICENSE
 (() => {
 'use strict';
@@ -22,65 +22,125 @@ class Spring {
 // P is for the effects; the CSS variables below are for the controls.
 const css = getComputedStyle(document.documentElement);
 const P = { fill: css.getPropertyValue('--color-card').trim(), shade: css.getPropertyValue('--color-control-shadow').trim(), line: css.getPropertyValue('--color-accent').trim(), accent: css.getPropertyValue('--color-action').trim(), ink: css.getPropertyValue('--color-ink').trim(), sfx: [css.getPropertyValue('--color-ink').trim(), css.getPropertyValue('--color-card').trim()] };
-const pageCss = `canvas.sakuga-fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000}`;
+const pageCss = `canvas.sakuga-fx[hidden]{display:none}canvas.sakuga-fx{position:fixed;left:0;top:0;pointer-events:none;z-index:2147483000}`;
 document.head.append(Object.assign(document.createElement('style'), { textContent: pageCss }));
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let calm = reduce.matches; reduce.addEventListener?.('change', (e) => { calm = e.matches; });
 
-// ───────── layers ─────────
-// The front layer is one fixed canvas over the whole page. A component can also have a back layer: a canvas inside it, behind the control.
-// Effects are placed in page coordinates, so they scroll with their control.
-let g = null, dpr = 1;
-const front = { c: null, g: null, live: [], dirty: false }, layers = [front];
+// ───────── bounded renderer ─────────
+// Keep the canvas local to the active effects, with a fixed backing-pixel and particle budget.
+const MAX_EFFECTS = 96, MAX_PIXELS = 1500000;
+let g = null, dpr = 1, effectBounds = null;
+const front = { c: null, g: null, live: [], extent: null, box: null };
+const view = () => ({ x: scrollX, y: scrollY, w: innerWidth, h: innerHeight });
+function union(a, b) {
+  if (!a) return { ...b };
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
 function ensureFront() {
   if (front.c || !document.body) return;
-  front.c = Object.assign(document.createElement('canvas'), { className: 'sakuga-fx' }); front.c.setAttribute('aria-hidden', 'true');
-  document.body.append(front.c); front.g = front.c.getContext('2d'); size();
+  front.c = Object.assign(document.createElement('canvas'), { className: 'sakuga-fx', width: 1, height: 1, hidden: true });
+  front.c.setAttribute('aria-hidden', 'true');
+  document.body.append(front.c); front.g = front.c.getContext('2d');
 }
-function size() { dpr = Math.min(2.5, devicePixelRatio || 1); if (front.c) { front.c.width = innerWidth * dpr; front.c.height = innerHeight * dpr; } }
-addEventListener('resize', size);
-function backLayer(canvas) { const L = { c: canvas, g: canvas.getContext('2d'), live: [], dirty: false }; layers.push(L); return L; }
-const add = (life, draw, L) => { const p = { t: 0, life, draw }; if (!calm) { L = L || front; if (L === front) ensureFront(); L.live.push(p); start(); } return p; };
-// an effect with no end: it draws every frame until its handle is marked dead. layer puts it on a component's back layer.
-const persist = (draw, layer) => add(Infinity, draw, layer);
+function releaseCanvas() {
+  front.extent = front.box = null;
+  if (!front.c) return;
+  front.c.hidden = true;
+  if (front.c.width !== 1) front.c.width = 1;
+  if (front.c.height !== 1) front.c.height = 1;
+}
+function placeCanvas() {
+  const v = view(), b = front.extent;
+  const x = Math.max(v.x, Math.floor(b.x)), y = Math.max(v.y, Math.floor(b.y));
+  const w = Math.ceil(Math.min(v.x + v.w, b.x + b.w) - x), h = Math.ceil(Math.min(v.y + v.h, b.y + b.h) - y);
+  if (w <= 0 || h <= 0) { front.c.hidden = true; return null; }
+  dpr = Math.min(2, devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (w * h)));
+  const pw = Math.max(1, Math.floor(w * dpr)), ph = Math.max(1, Math.floor(h * dpr));
+  if (front.c.width !== pw) front.c.width = pw;
+  if (front.c.height !== ph) front.c.height = ph;
+  const px = x - v.x, py = y - v.y;
+  const old = front.box;
+  if (!old || old.x !== px || old.y !== py) front.c.style.transform = `translate(${px}px, ${py}px)`;
+  if (!old || old.w !== w) front.c.style.width = `${w}px`;
+  if (!old || old.h !== h) front.c.style.height = `${h}px`;
+  front.box = { x: px, y: py, w, h }; front.c.hidden = false;
+  return { x, y, v };
+}
+const add = (life, draw) => {
+  const p = { t: 0, life, draw, bounds: effectBounds ? { ...effectBounds } : view() };
+  if (calm || document.hidden || paused) return p;
+  ensureFront();
+  // New interactions take priority over the tails of old bursts.
+  if (front.live.length >= MAX_EFFECTS) front.live.shift();
+  front.live.push(p); front.extent = union(front.extent, p.bounds); start();
+  return p;
+};
+const persist = (draw) => add(Infinity, draw);
 function tick(dt) {
-  for (const L of layers) {
-    if (!L.c || (!L.live.length && !L.dirty)) continue;
-    let ox = scrollX, oy = scrollY;
-    if (L !== front) {   // a back layer: keep its pixels matched to where it sits
-      if (!L.c.isConnected) { L.live = []; L.dirty = false; continue; }
-      const r = L.c.getBoundingClientRect(), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
-      if (L.c.width !== w) L.c.width = w; if (L.c.height !== h) L.c.height = h; ox += r.left; oy += r.top;
-    }
-    g = L.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, L.c.width / dpr, L.c.height / dpr);
-    g.translate(-ox, -oy); g.lineJoin = g.lineCap = 'round';
-    L.live = L.live.filter((p) => !p.dead && (p.t += dt) < p.life);
-    for (const p of L.live) { g.save(); p.draw(p.t / p.life, p.t, dt); g.restore(); }
-    L.dirty = L.live.length > 0;
+  let count = 0;
+  for (let i = 0; i < front.live.length; i++) {
+    const p = front.live[i];
+    if (!p.dead && (p.t += dt) < p.life) front.live[count++] = p;
+  }
+  front.live.length = count;
+  if (!count) { releaseCanvas(); return; }
+  const box = placeCanvas();
+  if (!box) return;
+  g = front.g;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, front.c.width, front.c.height);
+  g.setTransform(dpr, 0, 0, dpr, -box.x * dpr, -box.y * dpr); g.lineJoin = g.lineCap = 'round';
+  for (const p of front.live) {
+    const b = p.bounds, v = box.v;
+    if (b.x + b.w < v.x || b.y + b.h < v.y || b.x > v.x + v.w || b.y > v.y + v.h) continue;
+    g.save(); p.draw(p.t / p.life, p.t, dt); g.restore();
   }
 }
 
 // ───────── the clock ─────────
-// One loop for every component. later() runs on this clock, not on setTimeout, so a film can step it a frame at a time.
-let now = 0, last = 0, running = false;
-const frames = new Set(), timers = [];
-const later = (ms, f) => { timers.push({ at: now + ms / 1000, f }); start(); };
+let now = 0, last = 0, running = false, rafId = 0, paused = false;
+const timers = [];
+const later = (ms, f) => {
+  if (calm || document.hidden || paused) return;
+  const timer = { at: now + ms / 1000, f }, index = timers.findIndex((q) => q.at > timer.at);
+  if (index < 0) timers.push(timer); else timers.splice(index, 0, timer);
+  start();
+};
 function advance(dt) {
   now += dt;
-  const due = timers.filter((q) => q.at <= now).sort((a, b) => a.at - b.at); if (due.length) for (const q of due) timers.splice(timers.indexOf(q), 1);
-  for (const q of due) q.f();
-  for (const f of frames) f(dt);
+  while (timers.length && timers[0].at <= now) timers.shift().f();
   tick(dt);
 }
-function loop(ms) {
-  if (!running) return;
-  const dt = clamp((ms - last) / 1000, 0, 0.034); last = ms;   // a frame's timestamp can be earlier than the moment the loop started
-  if (!api.paused) advance(dt);
-  if (!frames.size && !timers.length && layers.every((L) => !L.live.length && !L.dirty)) { running = false; return; }
-  requestAnimationFrame(loop);
+function clear() {
+  cancelAnimationFrame(rafId); rafId = 0; running = false;
+  front.live.length = timers.length = 0; releaseCanvas();
 }
-function start() { if (running) return; running = true; last = performance.now(); requestAnimationFrame(loop); }
+function loop(ms) {
+  rafId = 0;
+  if (!running || calm || document.hidden || paused) { clear(); return; }
+  const dt = clamp((ms - last) / 1000, 0, 0.034); last = ms;
+  advance(dt);
+  if (!timers.length && !front.live.length) { running = false; return; }
+  rafId = requestAnimationFrame(loop);
+}
+function start() {
+  if (running || calm || document.hidden || paused) return;
+  running = true; last = performance.now(); rafId = requestAnimationFrame(loop);
+}
+reduce.addEventListener('change', () => { if (calm) clear(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
+
+// Bounds include each effect's full motion, so cropping does not trim its trailing particles.
+function bounded(fn, radius) {
+  return (x, y, options = {}) => {
+    if (calm || document.hidden || paused) return;
+    const previous = effectBounds, r = radius(options);
+    effectBounds = { x: x - r, y: y - r, w: r * 2, h: r * 2 };
+    try { return fn(x, y, options); } finally { effectBounds = previous; }
+  };
+}
 
 // ───────── the effects ─────────
 // circles drawn as one shape: outline, shadow tone, then the light side slid up and to the left
@@ -100,9 +160,17 @@ function shape(path, lw = 1.5, off = 3, fill = P.fill) {
 function puff(x, y, { n = 5, size = 13, vx = 0, vy = -18, life = 0.8, spread = 1 } = {}) {
   const lobes = Array.from({ length: n }, (_, i) => ({ a: (i / n) * TAU + rnd(0.6), d: rnd(0.25, 0.9) * size * spread, r: rnd(0.55, 1) * size, ph: rnd(TAU), sp: rnd(0.6, 1.3) }));
   lobes.unshift({ a: 0, d: 0, r: size, ph: 0, sp: 1 });
+  const circles = lobes.map(() => [0, 0, 0]);
   add(life, (k, t) => {
     const grow = back(clamp(t / 0.22)), die = 1 - inn(clamp((k - 0.55) / 0.45)), px = x + vx * out(k) * life, py = y + vy * out(k) * life;
-    blob(lobes.map((l) => [px + Math.cos(l.a + t * 0.9 * l.sp) * l.d * (0.5 + out(k) * 0.9), py + Math.sin(l.a + t * 0.9 * l.sp) * l.d * (0.5 + out(k) * 0.9) - out(k) * 5 * l.sp, l.r * grow * die * (1 + Math.sin(t * 9 + l.ph) * 0.05)]), 1.5, true, { lx: 0.5, arcs: size > 6.5, deep: 1.5 });
+    const drift = out(k);
+    for (let i = 0; i < lobes.length; i++) {
+      const l = lobes[i], circle = circles[i], angle = l.a + t * .9 * l.sp, distance = l.d * (.5 + drift * .9);
+      circle[0] = px + Math.cos(angle) * distance;
+      circle[1] = py + Math.sin(angle) * distance - drift * 5 * l.sp;
+      circle[2] = l.r * grow * die * (1 + Math.sin(t * 9 + l.ph) * .05);
+    }
+    blob(circles, 1.5, true, { lx: .5, arcs: size > 6.5, deep: 1.5 });
   });
 }
 // the impact: pink needles, a star in the shadow tone, and a white star on top; it leaves by its points thinning to nothing
@@ -189,22 +257,23 @@ const WORDS = {"don":[520,297,"M3 290C4 287 6 283 7 281C9 277 18 252 19 248C20 2
 const shapes = {}, baked = new Map();
 const word = (name) => shapes[name] || (WORDS[name] && (shapes[name] = { w: WORDS[name][0], h: WORDS[name][1], p: new Path2D(WORDS[name][2]) }));
 // The outline and fill are painted once per word and colour, so a word on screen costs one drawImage a frame.
-function bake(name, fc, oc, dots) {
-  const key = name + fc + oc + dots; let c = baked.get(key); if (c) return c;
+function bake(name, fc, oc, dots, resolution = 160) {
+  const key = name + fc + oc + dots + resolution; let c = baked.get(key); if (c) return c;
   const s = word(name), pad = 24, e = s.w * 0.035;
-  c = document.createElement('canvas'); c.width = s.w + pad * 2; c.height = s.h + pad * 2;
-  const x = c.getContext('2d'); x.translate(pad, pad); x.lineJoin = 'round';
+  c = document.createElement('canvas'); c.renderScale = Math.min(1, resolution / s.w);
+  c.width = Math.ceil((s.w + pad * 2) * c.renderScale); c.height = Math.ceil((s.h + pad * 2) * c.renderScale);
+  const x = c.getContext('2d'); x.scale(c.renderScale, c.renderScale); x.translate(pad, pad); x.lineJoin = 'round';
   x.strokeStyle = x.fillStyle = oc; x.lineWidth = e * 2; x.stroke(s.p); x.fill(s.p);
   if (dots) {   // screentone letters: dots in the outline colour on white
     const t = document.createElement('canvas'); t.width = 22; t.height = 44; const y = t.getContext('2d'); y.fillStyle = P.fill; y.fillRect(0, 0, 22, 44); y.fillStyle = oc; y.beginPath();
     for (const [px, py] of [[0, 0], [22, 0], [0, 44], [22, 44], [11, 22]]) { y.moveTo(px + 5.2, py); y.arc(px, py, 5.2, 0, TAU); } y.fill(); x.fillStyle = x.createPattern(t, 'repeat');
   } else x.fillStyle = fc;
-  x.fill(s.p); baked.set(key, c); return c;
+  x.fill(s.p); if (baked.size >= 8) baked.delete(baked.keys().next().value); baked.set(key, c); return c;
 }
 // A word lands a size too big and wobbles while it stays. col: fill colour. edge: outline colour. dots: screentone letters.
 function sfx(name, x, y, { size = 64, rot = -0.14, life = 0.95, col, edge, dots } = {}) {
   if (!word(name)) return; const s = new Spring(0.2, 520, 17); s.to = 1; let lastT = 0;
-  const c = bake(name, col || P.sfx[0], edge || P.sfx[1], !!dots), k0 = size / WORDS[name][0];
+  const c = bake(name, col || P.sfx[0], edge || P.sfx[1], !!dots, Math.ceil(size * Math.min(2, devicePixelRatio || 1))), k0 = size / WORDS[name][0] / c.renderScale;
   add(life, (k, t) => {
     const sc = s.step(t - lastT) * (1 - inn(clamp((k - 0.86) / 0.14))) * k0; lastT = t;
     g.translate(x + Math.sin(t * 31) * 0.8, y + Math.cos(t * 27) * 0.8); g.rotate(rot + Math.sin(t * 6) * 0.03);
@@ -225,12 +294,25 @@ function squashy(el, { low = 0.82, k = 520, d = 15, wide = 0.55 } = {}) {
   return { s, pop, tilt, step(dt) { const y = s.step(dt), p = pop.step(dt), r = tilt.step(dt), still = Math.abs(y - 1) < 0.001 && Math.abs(s.v) < 0.01 && Math.abs(p - 1) < 0.001 && Math.abs(r) < 0.02;
     el.style.transform = still ? '' : `rotate(${r}deg) scale(${(1 + (1 - y) * wide) * p}, ${y * p})`; } };
 }
+const sfxAt = (x, y, o) => sfx(o.name, x, y, o);
+const wordEffect = bounded(sfxAt, (o) => (o.size ?? 64) * 1.6 + 24);
 const api = window.SakugaFX = {
-  version: 1, paused: false,
+  version: 1,
+  get paused() { return paused; }, set paused(value) { paused = !!value; if (paused) clear(); },
+  clear,
+  get stats() { return { active: front.live.length, running, backingPixels: front.c ? front.c.width * front.c.height : 0, maxEffects: MAX_EFFECTS, maxPixels: MAX_PIXELS }; },
   get P() { return P; }, get calm() { return calm; }, get now() { return now; },
   TAU, clamp, lerp, rnd, Spring,
   advance, later, persist, blob, shape, get g() { return g; },
-  puff, burst, shards, ring, splash, slash, lines, ticks, donut, wob, kira, sfx, hollow, dotted,
+  puff: bounded(puff, (o) => (o.size ?? 13) * 4 + Math.max(Math.abs(o.vx ?? 0), Math.abs(o.vy ?? -18)) * (o.life ?? .8) + 24),
+  shards: bounded(shards, (o) => (o.speed ?? 190) * 1.2 * (o.life ?? .75) + (o.grav ?? 420) * (o.life ?? .75) ** 2 + (o.size ?? 5) * 4 + 16),
+  splash: bounded(splash, (o) => Math.max(o.w ?? 34, o.h ?? 26) + 242 * (o.life ?? .7) + 520 * (o.life ?? .7) ** 2 + 24),
+  slash: bounded(slash, (o) => (o.len ?? 110) * 2 + 24),
+  lines: bounded(lines, (o) => (o.len ?? 46) * 2 + (o.spread ?? 26) * 2 + 24),
+  ticks: bounded(ticks, (o) => (o.r ?? 16) + (o.len ?? 9) * 2 + 24),
+  kira: bounded(kira, (o) => (o.r ?? 9) * 2 + 12),
+  sfx: (name, x, y, options = {}) => wordEffect(x, y, { ...options, name }),
+  burst, ring, donut, wob, hollow, dotted,
   at, esc, squashy,
 };
 })();

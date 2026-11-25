@@ -1,6 +1,7 @@
 /** Sakuga's effects, mapped to each native control without replacing its behavior. */
 type Options = Record<string, number | string>;
 type SakugaFX = {
+  clear: () => void;
   P: { fill: string; shade: string; line: string; accent: string; ink: string; sfx: string[] };
   puff: (x: number, y: number, options?: Options) => void;
   ticks: (x: number, y: number, options?: Options) => void;
@@ -18,7 +19,10 @@ export function mountSakuga(root: Document) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map<HTMLElement, Animation>();
   const pending = new Set<number>();
-  const sliders = new WeakMap<HTMLInputElement, { value: number; time: number; speed: number; emitted: number }>();
+  type SliderPoint = { x: number; y: number; fraction: number };
+  const sliders = new WeakMap<HTMLInputElement, { value: number; time: number; speed: number; emitted: number; point?: SliderPoint }>();
+  const sliderQueue = new Set<HTMLInputElement>();
+  let sliderFrame = 0;
   let disposed = false;
   let fx: SakugaFX | undefined;
 
@@ -57,7 +61,7 @@ export function mountSakuga(root: Document) {
     return 'quiet';
   }
   function animate(element: HTMLElement, frames: Keyframe[], duration: number) {
-    if (disposed || reduced.matches) return;
+    if (disposed || reduced.matches || root.hidden) return;
     animations.get(element)?.cancel();
     const animation = element.animate(frames, { duration, easing: 'ease-out' });
     animations.set(element, animation);
@@ -68,7 +72,7 @@ export function mountSakuga(root: Document) {
   function later(callback: () => void, ms: number) {
     const id = window.setTimeout(() => {
       pending.delete(id);
-      if (!disposed && !reduced.matches) callback();
+      if (!disposed && !reduced.matches && !root.hidden) callback();
     }, ms);
     pending.add(id);
   }
@@ -98,6 +102,11 @@ export function mountSakuga(root: Document) {
     const element = control(event);
     if (!element || reduced.matches) return;
     const type = kind(element);
+    if (type === 'quiet' || type === 'slider' || type === 'checkbox' || root.hidden) return;
+    if (type === 'radio') {
+      if (!element.matches('.selected, .active') && !(element instanceof HTMLInputElement)) radioPop(element);
+      return;
+    }
     const c = at(element);
     if (type === 'primary') {
       // Button: squash, tilted impact, tall overshoot, smoke rings and ドン lettering.
@@ -114,9 +123,7 @@ export function mountSakuga(root: Document) {
       // Secondary: a restrained corner fan, without the primary's smoke and lettering.
       animate(element, [{ transform: 'scale(1.03, .9)' }, { transform: 'scale(.985, 1.045)', offset: .4 }, { transform: 'scale(1)' }], 240);
       fx?.ticks(c.x + c.w / 2 - 4, c.y - c.h / 2, { dir: -1.05, n: 3, r: 5, len: 14, fan: .36, life: .35 });
-    } else if (type === 'radio') {
-      if (element.matches('.selected, .active') || (element instanceof HTMLInputElement && !element.checked)) return;
-      if (!(element instanceof HTMLInputElement)) radioPop(element);
+
     } else if (type === 'switch') {
       // Switch: the knob dashes in its new direction and lands in a splash crown.
       const thumb = element.querySelector<HTMLElement>('.theme-toggle-thumb');
@@ -170,40 +177,57 @@ export function mountSakuga(root: Document) {
     const b = element.getBoundingClientRect();
     return { x: b.left + scrollX + 13 + Math.max(0, Math.min(1, fraction)) * (b.width - 26), y: b.top + scrollY + b.height / 2, fraction };
   }
-  function sliderInput(event: Event) {
-    const element = control(event);
-    if (!(element instanceof HTMLInputElement) || element.type !== 'range' || reduced.matches) return;
-    const now = performance.now(), c = sliderPoint(element);
-    const last = sliders.get(element);
-    const speed = last ? (c.fraction - last.value) / Math.max(.016, (now - last.time) / 1000) : 0;
-    const emitted = last?.emitted ?? 0;
-    sliders.set(element, { value: c.fraction, time: now, speed, emitted });
-    if (Math.abs(speed) < .35 || now - emitted < 75) return;
-    sliders.get(element)!.emitted = now;
-    const direction = Math.sign(speed);
-    fx?.puff(c.x - direction * 13, c.y - 5, { size: Math.min(11, 5 + Math.abs(speed)), n: 3, vx: -direction * 24, vy: -15, life: .5 });
+  function paintSlider(element: HTMLInputElement) {
+    if (!sliderQueue.delete(element) || !element.isConnected) return;
+    const last = sliders.get(element)!;
+    const c = last.point = sliderPoint(element), direction = Math.sign(last.speed);
+    last.emitted = performance.now();
+    fx?.puff(c.x - direction * 13, c.y - 5, { size: Math.min(11, 5 + Math.abs(last.speed)), n: 3, vx: -direction * 24, vy: -15, life: .5 });
     fx?.lines(c.x - direction * 14, c.y, { n: 2, dir: direction > 0 ? Math.PI : 0, len: 24, spread: 5, life: .2 });
+  }
+  function flushSliders() {
+    sliderFrame = 0;
+    for (const element of sliderQueue) paintSlider(element);
+  }
+  function sliderInput(event: Event) {
+    const element = event.target;
+    if (!(element instanceof HTMLInputElement) || element.type !== 'range' || element.disabled || reduced.matches || root.hidden) return;
+    const time = performance.now();
+    const value = (Number(element.value) - Number(element.min || 0)) / (Number(element.max || 100) - Number(element.min || 0));
+    let last = sliders.get(element);
+    if (!last) { sliders.set(element, { value, time, speed: 0, emitted: 0 }); return; }
+    last.speed = (value - last.value) / Math.max(.016, (time - last.time) / 1000);
+    last.value = value; last.time = time; last.point = undefined;
+    if (Math.abs(last.speed) < .35 || time - last.emitted < 75) return;
+    // Read layout and emit smoke at most once per display frame, after input has settled.
+    sliderQueue.add(element);
+    if (!sliderFrame) sliderFrame = requestAnimationFrame(flushSliders);
   }
   function releaseSlider(element: HTMLInputElement) {
     const last = sliders.get(element);
-    if (!last || Math.abs(last.speed) < .35) return;
-    const c = sliderPoint(element), direction = Math.sign(last.speed);
+    if (!last || Math.abs(last.speed) < .35 || performance.now() - last.time > 150) return;
+    paintSlider(element);
+    const c = last.point ?? sliderPoint(element), direction = Math.sign(last.speed);
     fx?.slash(c.x + direction * 12, c.y, { len: 65, ang: direction > 0 ? 0 : Math.PI, thick: 6, life: .35 });
     fx?.puff(c.x - direction * 15, c.y - 8, { size: 7, n: 3, life: .5 });
     last.speed = 0;
   }
   function stopMotion() {
+    cancelAnimationFrame(sliderFrame); sliderFrame = 0; sliderQueue.clear();
+    fx?.clear();
     for (const animation of animations.values()) animation.cancel();
     animations.clear();
     for (const id of pending) clearTimeout(id);
     pending.clear();
   }
   function motionChange() { if (reduced.matches) stopMotion(); }
+  function visibilityChange() { if (root.hidden) stopMotion(); }
   root.addEventListener('pointerdown', press, true);
   root.addEventListener('click', activate, true);
   root.addEventListener('change', checkbox, true);
   root.addEventListener('input', sliderInput, true);
   reduced.addEventListener('change', motionChange);
+  root.addEventListener('visibilitychange', visibilityChange);
   return () => {
     disposed = true; stopMotion(); theme.disconnect();
     systemTheme.removeEventListener('change', palette);
@@ -212,5 +236,6 @@ export function mountSakuga(root: Document) {
     root.removeEventListener('change', checkbox, true);
     root.removeEventListener('input', sliderInput, true);
     reduced.removeEventListener('change', motionChange);
+    root.removeEventListener('visibilitychange', visibilityChange);
   };
 }
