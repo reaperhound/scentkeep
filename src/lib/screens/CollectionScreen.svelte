@@ -103,6 +103,6 @@
         </div>
       {/each}
     </div>
-    {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
+    {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
   {/if}
 </div>

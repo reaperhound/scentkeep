@@ -19,6 +19,7 @@
 
   let darkMode = $state(false);
   const palettes = [
+    { value: 'sakuga', label: 'Sakuga ink', swatch: 'sakuga-swatch' },
     { value: 'cds', label: 'Porcelain Blue', swatch: 'porcelain-swatch' },
     { value: 'huemint', label: 'Candy pop', swatch: '' },
     { value: 'velvet-dusk', label: 'Velvet Dusk', swatch: 'velvet-swatch' },
@@ -35,19 +36,18 @@
   function isPalette(value: string | null | undefined): value is Palette {
     return palettes.some((option) => option.value === value);
   }
-  let palette = $state<Palette>('cds');
+  let palette = $state<Palette>('sakuga');
 
   function readTheme() {
     const mode = document.documentElement.dataset.mode;
     darkMode = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     const selectedPalette = document.documentElement.dataset.palette;
-    palette = isPalette(selectedPalette) ? selectedPalette : 'cds';
+    palette = isPalette(selectedPalette) ? selectedPalette : 'sakuga';
   }
 
   function selectPalette(value: Palette) {
     palette = value;
-    if (value !== 'cds') document.documentElement.dataset.palette = value;
-    else delete document.documentElement.dataset.palette;
+    document.documentElement.dataset.palette = value;
     try {
       localStorage.setItem('scentkeep.palette', value);
     } catch {
@@ -71,7 +71,8 @@
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
     function syncTheme(event: StorageEvent) {
       if (event.key === 'scentkeep.palette' || event.key === null) {
-        if (isPalette(event.newValue) && event.newValue !== 'cds') document.documentElement.dataset.palette = event.newValue;
+        const storedPalette = localStorage.getItem('scentkeep.palette');
+        if (isPalette(storedPalette)) document.documentElement.dataset.palette = storedPalette;
         else delete document.documentElement.dataset.palette;
         readTheme();
       }
@@ -129,7 +130,7 @@
   <section class="settings-card parfumo-card" aria-labelledby="parfumo-settings-title">
     <div class="settings-card-header"><div><h2 id="parfumo-settings-title">Parfumo account</h2><p>Sign in on Parfumo and save the browser session to search its notes.</p></div><span class:configured={parfumoStatus?.connected} class="backup-status">{parfumoStatus?.connected ? 'Session saved' : 'Not connected'}</span></div>
     <p class="settings-hint">{#if parfumoLoginOpen}After signing in on Parfumo, return here and save the session.{:else if parfumoStatus?.connected}Your session is saved in the system keyring. Open Parfumo to refresh it, or disconnect to remove it.{:else}Open Parfumo and sign in there to connect your account.{/if}</p>
-    <p class="settings-hint">If Cloudflare verification stays stuck, reset this browser's data and try again. If it still fails, try another network or contact Parfumo with the Ray ID shown on the page. You can still add notes by name.</p>
+    <p class="settings-hint">If Cloudflare verification stays stuck, reset this browser’s data and try again. If it still fails, try another network or contact Parfumo with the Ray ID shown on the page. You can still add notes by name.</p>
     <div class="parfumo-actions">
       <button class="primary-button" type="button" disabled={parfumoBusy || !isTauri()} onclick={onOpenParfumo}>{parfumoStatus?.connected ? 'Open Parfumo' : 'Connect Parfumo'}</button>
       {#if parfumoLoginOpen}<button class="parfumo-save-button" type="button" disabled={parfumoBusy} onclick={onSaveParfumo}>{parfumoStatus?.connected ? 'Update session' : 'Save session'}</button>{/if}

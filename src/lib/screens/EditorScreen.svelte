@@ -112,7 +112,7 @@
 </script>
 
 <div class="page-content">
-  <div class="heading"><div><h1>{fragrance.id === undefined ? 'Add a fragrance' : 'Edit fragrance'}</h1><p>Capture the details that make each scent unforgettable.</p></div><div class="step-count">STEP 0{step + 1} <span>/ 03</span></div></div>
+  <div class="heading"><div><h1>{fragrance.id === undefined ? 'Add a fragrance' : 'Edit fragrance'}</h1><p>Capture the details that make each scent unforgettable.</p></div><div class="step-count">Step 0{step + 1} <span>/ 03</span></div></div>
   <div class="progress" aria-label="Form progress">{#each steps as label, index}<button type="button" class:current={step === index} class:done={step > index} aria-current={step === index ? 'step' : undefined} onclick={() => { if (fragrance.id !== undefined || index < step) { step = index; localError = ''; } }}><span class="step-number">{step > index ? '✓' : `0${index + 1}`}</span><span>{label}</span></button>{#if index < 2}<div class:filled={step > index} class="connector"></div>{/if}{/each}</div>
   {#if localError || error}<div class="message error" role="alert">{localError || error}</div>{/if}
   {#if step === 0}
@@ -127,7 +127,7 @@
       {#if parfumoError}<p class="message error" role="alert">{parfumoError}</p>{/if}
       {#if parfumoSearched && !parfumoResults.length}<p role="status">No fragrances found. Try another name or paste the fragrance’s Parfumo link.</p>{/if}
       {#if parfumoResults.length && !parfumoDraft}
-        <ul class="parfumo-results">{#each parfumoResults as result}<li><button type="button" disabled={parfumoBusy} onclick={() => readParfumo(result.url)}>{#if result.imageUrl}<img src={result.imageUrl} alt="" loading="lazy" />{/if}<span><strong>{result.name}</strong><small>{decodeURI(new URL(result.url).pathname).replaceAll('_', ' ')}</small></span><span>Review →</span></button></li>{/each}</ul>
+        <ul class="parfumo-results">{#each parfumoResults as result}<li><button type="button" disabled={parfumoBusy} onclick={() => readParfumo(result.url)}>{#if result.imageUrl}<img src={result.imageUrl} alt="" loading="lazy" />{/if}<span><strong>{result.name}</strong><small>{decodeURI(new URL(result.url).pathname).replaceAll('_', ' ')}</small></span><span>Review</span></button></li>{/each}</ul>
       {/if}
       {#if parfumoDraft}
         <div class="parfumo-draft">
@@ -167,29 +167,39 @@
     {:else}
       <div class="card-heading"><div><h2>Finishing touches</h2><p>Add context and a little more character.</p></div></div>
       <label class="field"><span class="field-label-row"><span class="field-label-text">Description</span><span class="field-hint">Optional</span></span><textarea rows="5" placeholder="What makes this fragrance special?" bind:value={fragrance.description}></textarea></label>
-      <div class="form-grid details">{#each ratingFields as { key, label }}<label class="field"><span class="field-label-row"><span class="field-label-text">{label}</span><span class="field-hint">0 to 10</span></span><input type="number" min="0" max="10" step="0.1" bind:value={fragrance.ratings[key]} /></label>{/each}</div>
+      <div class="form-grid details">{#each ratingFields as { key, label }}
+        <div class="field">
+          <label class="field-label-row" for={`rating-${key}`}><span class="field-label-text">{label}</span><span class="field-hint">0 to 10</span></label>
+          <div class="rating-controls">
+            <input type="range" min="0" max="10" step="0.1" aria-label={`${label} slider`} aria-valuetext={fragrance.ratings[key] == null ? 'Not rated yet' : `${fragrance.ratings[key]} out of 10`} value={fragrance.ratings[key] ?? 0} oninput={(event) => fragrance.ratings[key] = Number(event.currentTarget.value)} />
+            <input id={`rating-${key}`} type="number" min="0" max="10" step="0.1" bind:value={fragrance.ratings[key]} />
+          </div>
+        </div>
+      {/each}</div>
       <div class="detail-rating"><strong>Overall rating: {overallRating()?.toFixed(1) ?? 'Not rated yet'}</strong></div>
       <div class="form-grid details"><label class="field"><span class="field-label-row"><span class="field-label-text">Bottles owned</span></span><input type="number" min="0" step="1" bind:value={fragrance.bottlesOwned} /></label><label class="field"><span class="field-label-row"><span class="field-label-text">Bottles finished</span></span><input type="number" min="0" step="1" bind:value={fragrance.bottlesFinished} /></label><label class="field"><span class="field-label-row"><span class="field-label-text">Price bought</span><span class="field-hint">Optional</span></span><input type="number" min="0" step="0.01" bind:value={fragrance.priceBought} /></label>{#if fragrance.shelf === 'Wishlist'}<label class="field"><span class="field-label-row"><span class="field-label-text">Current price</span><span class="field-hint">Optional</span></span><input type="number" min="0" step="0.01" bind:value={fragrance.currentPrice} /></label>{/if}</div>
       <label class="favourite-field"><input type="checkbox" bind:checked={fragrance.favourite} /> Favourite</label><label class="field"><span class="field-label-row"><span class="field-label-text">Image URL</span><span class="field-hint">Optional</span></span><input type="url" placeholder="https://example.com/fragrance.jpg" bind:value={fragrance.imageUrl} /><small>A link to the bottle image. Leave blank to use a placeholder.</small></label><div class="summary"><div><strong>Ready for your collection</strong><p>{fragrance.name || 'Your fragrance'} by {fragrance.brand || 'your chosen house'}, {fragrance.year}, {fragrance.audience}</p></div></div>
     {/if}
   </div>
-  <div class="form-footer"><span>Fields marked <b>*</b> are required</span><div>{#if step > 0}<button class="back-button" disabled={saving} onclick={() => { step -= 1; localError = ''; }}>← Back</button>{/if}{#if step < 2}<button class="primary-button" onclick={next}>Continue</button>{:else}<button class="primary-button" disabled={saving} onclick={onSave}>{#if saving}<span class="save-spinner" aria-hidden="true"></span>Saving…{:else}{fragrance.id === undefined ? 'Save fragrance' : 'Save changes'}{/if}</button>{/if}</div></div>
+  <div class="form-footer"><span>Fields marked <b>*</b> are required</span><div>{#if step > 0}<button class="back-button" disabled={saving} onclick={() => { step -= 1; localError = ''; }}>Back</button>{/if}{#if step < 2}<button class="primary-button" onclick={next}>Continue</button>{:else}<button class="primary-button" disabled={saving} onclick={onSave}>{#if saving}<span class="save-spinner" aria-hidden="true"></span>Saving…{:else}{fragrance.id === undefined ? 'Save fragrance' : 'Save changes'}{/if}</button>{/if}</div></div>
   {#if saving}<p class="save-status" role="status">Saving your fragrance…</p>{/if}
 </div>
 
 <style>
-  .parfumo-import { margin-bottom: 24px; padding: 24px; border: 1px solid #e5dfd5; border-radius: 16px; background: #fffdf9; }
-  .parfumo-import h2, .parfumo-import h3 { margin: 0 0 8px; }
+  /* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink · v2.0.0 */
+  /* Hallmark · pre-emit critique: local import styles consume the shared journal tokens */
+  .parfumo-import { margin-bottom: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: 16px; background: var(--color-paper-2); }
+  .parfumo-import h2, .parfumo-import h3 { margin: 0 0 var(--space-xs); text-wrap: balance; }
   .parfumo-import p { line-height: 1.6; }
-  .parfumo-import form { display: flex; gap: 12px; }
-  .parfumo-import input { flex: 1; min-width: 0; padding: 12px; border: 1px solid #d8d0c4; border-radius: 8px; }
+  .parfumo-import form { display: flex; gap: var(--space-sm); }
+  .parfumo-import input { flex: 1; min-width: 0; padding: var(--space-sm); border: 1px solid var(--color-field-edge); border-radius: 8px; }
   .parfumo-results { list-style: none; padding: 0; max-height: 360px; overflow: auto; }
-  .parfumo-results button { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; padding: 12px; border: 0; border-bottom: 1px solid #e5dfd5; background: transparent; cursor: pointer; }
-  .parfumo-results button:hover { background: #f4efe7; }
+  .parfumo-results button { display: flex; align-items: center; gap: var(--space-md); width: 100%; text-align: left; padding: var(--space-sm); border: 0; border-bottom: 1px solid var(--color-rule); background: transparent; cursor: pointer; }
+  .parfumo-results button:hover { background: var(--color-paper-3); }
   .parfumo-results img { width: 48px; height: 64px; object-fit: contain; }
-  .parfumo-results small { display: block; overflow-wrap: anywhere; margin-top: 4px; }
+  .parfumo-results small { display: block; overflow-wrap: anywhere; margin-top: var(--space-2xs); }
   .parfumo-results button > span:first-of-type { flex: 1; }
-  .parfumo-draft { display: flex; gap: 24px; margin-top: 24px; }
+  .parfumo-draft { display: flex; gap: var(--space-lg); margin-top: var(--space-lg); }
   .parfumo-bottle { width: 120px; height: 180px; object-fit: contain; }
   @media (max-width: 600px) { .parfumo-import form, .parfumo-draft { flex-direction: column; } }
 </style>

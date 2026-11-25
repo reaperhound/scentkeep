@@ -1,5 +1,5 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coinbase CDS (by request) · redesign: restyle · nav: kept · signature: fragrance collection · states: existing loading, empty, error, full · v2.0.0 */
-/* Hallmark · pre-emit critique: preserve the working fragrance journal; replace editorial ornament with documented CDS tokens and consistent controls */
+/* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink (reference by request) · redesign: full · nav: kept · signature: tactile fragrance collection · states: existing loading, empty, error, full · posture: spring controls by request · v2.0.0 */
+/* Hallmark · pre-emit critique: retain global focus, reduced motion, typography and layout safeguards */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
 html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-padding-top: var(--space-3xl); }

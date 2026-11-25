@@ -1,8 +1,8 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Porcelain Blue, Candy pop, Velvet Dusk, Wildwood, Tropical Sorbet, Amber Glow, Crimson Ember, Scarlet Bloom, Citrus Breeze, Miami Pop, Velvet Saffron (by request) · modes: light+dark · redesign: restyle · nav: kept · signature: fragrance collection · states: existing loading, empty, error, full · v2.0.0 */
-/* Hallmark · pre-emit critique: preserve the working fragrance journal; replace editorial ornament with documented CDS tokens and consistent controls */
-/* Hallmark · answered F4 · the current form step is navigation state; primary actions share one blue recipe */
-/* Hallmark · answered F7 · shared field and button recipes implement the requested CDS system consistently */
-/* Hallmark · finish-review: in-thread · ship styling · desktop and mobile hierarchy verified · gap: native data operations require Tauri; before render unavailable */
+/* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink (reference by request) · redesign: full · nav: kept · signature: tactile fragrance collection · states: existing loading, empty, error, full · posture: spring controls by request · v2.0.0 */
+/* Hallmark · pre-emit critique: shared recipes preserve journal wiring while Sakuga supplies outlines, offset shadows and activation feedback */
+/* Hallmark · answered F4 · the current form step is navigation state; fragrance save and add actions share one primary recipe */
+/* Hallmark · answered F7 · shared controls stay consistent across collection, notes, settings and editor screens */
+/* Hallmark · finish-review: in-thread · desktop and mobile verified; native persistence requires the Tauri runtime */
 @import url('./tokens.css');
 @import url('./base.css');
 
@@ -358,7 +358,7 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .back-button, .filter-button, .detail-edit, .parfumo-save-button { background: var(--color-paper-3); }
 .back-button:hover:not(:disabled), .filter-button:hover:not(:disabled), .detail-edit:hover, .parfumo-save-button:hover { background: var(--color-rule); color: var(--color-ink); }
 .parfumo-disconnect-button { background: var(--color-error-wash); color: var(--color-error); }
-.parfumo-disconnect-button:hover { background: var(--color-error); color: var(--color-error-ink); }
+.parfumo-disconnect-button:hover { background: var(--color-error-wash); color: var(--color-error); }
 .search-box { min-height: 44px; border-color: var(--color-field-edge); border-radius: var(--radius-pill); background: var(--color-paper); padding-inline: var(--space-md); }
 .search-box:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .search-box input { font-size: var(--text-md); }

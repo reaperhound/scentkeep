@@ -16,7 +16,11 @@
   import EditorScreen from '$lib/screens/EditorScreen.svelte';
   import NotesScreen from '$lib/screens/NotesScreen.svelte';
   import SettingsScreen from '$lib/screens/SettingsScreen.svelte';
+  import { mountSakuga } from '$lib/sakuga';
   import './redesign.css';
+  import './sakuga.css';
+
+  onMount(() => mountSakuga(document));
 
   const blank = (): Fragrance => ({ collection: '', name: '', brand: '', year: new Date().getFullYear(), audience: 'Unisex', concentration: '', description: '', topNotes: [], heartNotes: [], baseNotes: [], perfumer: '', bottleRating: null, ratings: { scent: null, longevity: null, sillage: null, bottle: null, valueForMoney: null }, ratingCount: null, imageUrl: '', shelf: 'Collection', bottlesOwned: 0, bottlesFinished: 0, favourite: false, priceBought: null, currentPrice: null });
   const ratingFields = [{ key: 'scent', label: 'Scent' }, { key: 'longevity', label: 'Longevity' }, { key: 'sillage', label: 'Sillage' }, { key: 'bottle', label: 'Bottle' }, { key: 'valueForMoney', label: 'Value for money' }] as const;

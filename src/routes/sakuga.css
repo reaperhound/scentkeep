@@ -1,0 +1,122 @@
+/* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink (reference by request) · redesign: full · nav: kept · signature: tactile fragrance collection · states: existing loading, empty, error, full · posture: spring controls by request · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: restraint, kept effects brief and attached to activation */
+/* Hallmark · dismissed 3 · checkbox border strokes form a checkmark, not a card stripe */
+/* Hallmark · dismissed 28a · lazy images belong to on-demand Parfumo results and the note library, not the initial collection LCP */
+/* Hallmark · dismissed 49 · expressions inflate label lengths; actions use existing nowrap recipes and result text intentionally wraps on phones */
+/* Hallmark · dismissed 41 · section-divider is a one-pixel separator with no text descendants */
+/* Hallmark · answered F19 · four inherited weights distinguish prose, navigation, actions and screen titles */
+/* Hallmark · finish-review: in-thread · fixed mobile drawer visibility · native transport verified with a test stub; desktop persistence requires Tauri */
+
+
+.app-shell { background: var(--color-paper); }
+.sidebar { border-right: 2px solid var(--color-ink); background: var(--color-paper-2); gap: var(--space-xs); }
+.brand-mark { padding-bottom: var(--space-xl); font-weight: 800; letter-spacing: -.035em; }
+.brand-mark small { font-size: var(--text-xs); }
+.nav-link { border: 2px solid transparent; border-radius: var(--radius-input); font-weight: 600; }
+.nav-link.active { border-color: var(--color-ink); background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-control); }
+.nav-link.active .nav-icon, .nav-link.active em { color: var(--color-ink); }
+.nav-link em { padding-inline: var(--space-xs); border-radius: var(--radius-pill); background: var(--color-paper-3); }
+.topbar { border-bottom: 2px solid var(--color-ink); }
+.heading { margin-bottom: var(--space-lg); }
+.heading h1, .detail-main h1 { font-weight: 800; letter-spacing: -.035em; }
+.heading p { color: var(--color-muted); }
+.page-content { padding-top: var(--space-xl); }
+.primary-button, .back-button, .filter-button, .detail-edit, .parfumo-save-button,
+.parfumo-disconnect-button, .update-check, .pagination button,
+.note-entry > button, .new-note-form > button, .rename-note-form button[type='submit'] {
+  min-height: 44px; border: 2px solid var(--color-ink); border-radius: var(--radius-input);
+  background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-control);
+  font-weight: 700; transition: transform var(--dur-micro) var(--ease-out);
+}
+.primary-button { background: var(--color-action); color: var(--color-action-ink); box-shadow: var(--shadow-control-primary); }
+.primary-button:hover:not(:disabled) { background: var(--color-action-hover); color: var(--color-action-ink); }
+.back-button:hover:not(:disabled), .filter-button:hover:not(:disabled), .detail-edit:hover,
+.parfumo-save-button:hover, .update-check:hover, .pagination button:hover:not(:disabled),
+.note-entry > button:hover, .new-note-form > button:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.parfumo-disconnect-button { color: var(--color-error); }
+button:disabled, input:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+.sidebar-toggle, .drawer-close, .top-back, .mobile-menu, .dialog-close, .card-menu {
+  border: 2px solid var(--color-ink); background: var(--color-card); color: var(--color-ink); border-radius: var(--radius-input);
+}
+.avatar { border: 2px solid var(--color-ink); background: var(--color-accent-wash); }
+.collection-controls { flex-wrap: wrap; gap: var(--space-md); margin-bottom: var(--space-lg); }
+.collection-search { min-width: min(100%, 300px); }
+.search-box { border: 2px solid var(--color-ink); border-radius: var(--radius-input); background: var(--color-card); }
+.search-box:focus-within { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.collection-subbar { padding-block: var(--space-md); border-bottom: 2px solid var(--color-rule); gap: var(--space-md); }
+.shelf-filters { gap: var(--space-2xs); }
+.shelf-filters button { border: 2px solid transparent; border-radius: var(--radius-input); font-weight: 600; }
+.shelf-filters button.active { border-color: var(--color-ink); background: var(--color-accent-wash); color: var(--color-ink); box-shadow: 2px 3px 0 var(--color-control-shadow); }
+.filter-count { background: transparent; padding-inline: var(--space-2xs); color: inherit; }
+.layout-switch { border: 2px solid var(--color-ink); border-radius: var(--radius-input); background: var(--color-paper-2); }
+.layout-switch button { border-radius: 7px; min-height: 36px; }
+.layout-switch button.active { background: var(--color-ink); color: var(--color-paper); }
+.fragrance-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xl) var(--space-lg); }
+.fragrance-art, .detail-image { border: 2px solid var(--color-ink); background: var(--color-paper-2); }
+.fragrance-art { aspect-ratio: 1; }
+.fragrance-info h2 { font-weight: 700; }
+.fragrance-card:hover .fragrance-art { background: var(--color-paper-3); }
+.list-layout { grid-template-columns: minmax(0, 1fr); }
+.empty-state { align-items: start; text-align: left; min-height: 320px; padding: var(--space-xl); background: var(--color-paper-2); border: 2px dashed var(--color-field-edge); }
+.empty-state h2 { font-weight: 800; }
+.empty-state p { max-width: 45ch; }
+.form-card { background: transparent; }
+.field input:not([type='checkbox']):not([type='range']), .field textarea, .category-trigger,
+.note-entry input, .new-note-form input, .note-image-form input, .rename-note-form input,
+.profile-url-row input { border: 2px solid var(--color-field-edge); border-radius: var(--radius-input); background: var(--color-card); }
+input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--color-error) !important; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.progress { gap: var(--space-sm); padding-bottom: var(--space-lg); }
+.progress button { font-weight: 600; }
+.step-number { border: 2px solid var(--color-ink); background: var(--color-card); color: var(--color-ink); }
+.progress button.current .step-number { border-color: var(--color-ink); background: var(--color-action); color: var(--color-action-ink); box-shadow: 2px 3px 0 var(--color-control-shadow); }
+.choice-grid button { border: 2px solid var(--color-field-edge); background: var(--color-card); }
+.choice-grid button.selected { border-color: var(--color-ink); background: var(--color-accent-wash); color: var(--color-ink); }
+.radio-dot { width: 20px; height: 20px; border: 2px solid var(--color-ink); }
+.selected .radio-dot { border: 5px solid var(--color-ink); background: var(--color-action); }
+.favourite-field { gap: var(--space-sm); min-height: 44px; }
+.favourite-field input { appearance: none; width: 26px; height: 26px; border: 2px solid var(--color-ink); border-radius: 6px; background: var(--color-card); display: grid; place-content: center; cursor: pointer; }
+.favourite-field input::before { content: ''; width: 12px; height: 7px; border-bottom: 3px solid var(--color-action-ink); border-left: 3px solid var(--color-action-ink); transform: rotate(-45deg) scale(0); }
+.favourite-field input:checked { background: var(--color-action); box-shadow: 2px 3px 0 var(--color-control-shadow); }
+.favourite-field input:checked::before { transform: rotate(-45deg) scale(1); }
+.rating-controls { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
+.rating-controls input[type='number'] { width: 80px; flex: none; font-variant-numeric: tabular-nums; }
+.rating-controls input[type='range'] { appearance: none; flex: 1; min-width: 0; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; accent-color: var(--color-accent); }
+.rating-controls input[type='range']::-webkit-slider-runnable-track { height: 10px; border: 2px solid var(--color-ink); border-radius: var(--radius-pill); background: var(--color-paper-3); }
+.rating-controls input[type='range']::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: calc(-1 * (var(--space-xs) + var(--space-3xs))); border: 2px solid var(--color-ink); border-radius: 50%; background: var(--color-action); box-shadow: 2px 3px 0 var(--color-control-shadow); }
+.rating-controls input[type='range']::-moz-range-track { height: 6px; border: 2px solid var(--color-ink); border-radius: var(--radius-pill); background: var(--color-paper-3); }
+.rating-controls input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border: 2px solid var(--color-ink); border-radius: 50%; background: var(--color-action); }
+.theme-toggle-track { width: 60px; height: 34px; padding: var(--space-3xs); border: 2px solid var(--color-ink); background: var(--color-paper-3); }
+.theme-toggle-thumb { width: 26px; height: 26px; border: 2px solid var(--color-ink); background: var(--color-card); box-shadow: 2px 1px 0 var(--color-control-shadow); }
+.theme-toggle[aria-checked='true'] .theme-toggle-track { background: var(--color-action); }
+.theme-toggle[aria-checked='true'] .theme-toggle-thumb { transform: translateX(26px); }
+.palette-button { border: 2px solid var(--color-field-edge); border-radius: var(--radius-input); }
+.palette-button.active { border-color: var(--color-ink); color: var(--color-ink); box-shadow: var(--shadow-control); }
+.sakuga-swatch span { background: var(--color-sakuga-paper); }
+.sakuga-swatch span:nth-child(2) { background: var(--color-sakuga-soft); }
+.sakuga-swatch span:nth-child(3) { background: var(--color-sakuga-signal); }
+.sakuga-swatch span:nth-child(4) { background: var(--color-sakuga-ink); }
+.settings-card { border-top: 2px solid var(--color-rule); }
+.card-dropdown, .category-options, .note-suggestions, .parfumo-note-results, .profile-dialog {
+  border: 2px solid var(--color-ink); box-shadow: 4px 5px 0 var(--color-control-shadow); background: var(--color-card); color: var(--color-ink);
+}
+.message { border: 2px solid var(--color-accent); border-radius: var(--radius-input); }
+.message.error { border-color: var(--color-error); }
+.message.success { border-color: var(--color-success); }
+.background-task { border: 2px solid var(--color-ink); box-shadow: var(--shadow-control); }
+@media (max-width: 70rem) { .fragrance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 70rem) {
+  .sidebar { visibility: hidden; }
+  .mobile-sidebar-open .sidebar { visibility: visible; }
+}
+@media (max-width: 42.5rem) {
+  .page-content { padding-top: var(--space-lg); }
+  .collection-subbar { flex-wrap: wrap; }
+  .shelf-filters { width: 100%; }
+  .shelf-filters button { padding-inline: var(--space-xs); }
+  .empty-state { padding: var(--space-lg); min-height: 300px; }
+  .csv-actions { width: 100%; }
+  .progress { gap: var(--space-xs); }
+}
+@media (max-width: 24rem) { .fragrance-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { canvas.sakuga-fx { display: none; } .theme-toggle-thumb, button { transition: none; } }
