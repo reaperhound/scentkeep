@@ -697,6 +697,8 @@
   <meta name="description" content="A personal fragrance catalogue" />
 </svelte:head>
 
+<svelte:window onkeydown={(event) => { if (event.key === 'Escape') mobileSidebarOpen = false; }} />
+
 <div class="app-shell" class:sidebar-collapsed={sidebarCollapsed} class:mobile-sidebar-open={mobileSidebarOpen}>
   {#if showBackupProgress}
     <div class="background-task" role="status"><span class="save-spinner" aria-hidden="true"></span>Backing up in the background…</div>
@@ -704,6 +706,9 @@
     <div class="background-task backup-task-error" role="alert"><span>Backup failed: {backupStatus.error}</span><button type="button" onclick={() => backend.retryBackup().catch((cause) => error = String(cause))}>Retry</button></div>
   {:else if visibleBackendTask}
     <div class="background-task" role="status"><span class="save-spinner" aria-hidden="true"></span>{visibleBackendTask}</div>
+  {/if}
+  {#if mobileSidebarOpen}
+    <button class="navigation-scrim" type="button" aria-label="Close navigation" onclick={() => mobileSidebarOpen = false}></button>
   {/if}
   <aside class="sidebar" aria-label="Main navigation">
     <button class="drawer-close" type="button" aria-label="Close navigation" onclick={() => mobileSidebarOpen = false}><NavIcon name="back" /></button>

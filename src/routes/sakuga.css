@@ -311,3 +311,75 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
   .fragrance-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { canvas.sakuga-fx { display: none; } .theme-toggle-thumb, button { transition: none; } }
+
+/* Keep component sizing independent of the toolbar's flex direction. */
+.fragrance-art { width: auto; }
+.list-layout .fragrance-art { width: 100%; }
+.heading > div, .detail-main, .settings-card-header > div { min-width: 0; }
+.detail-description, .detail-brand, .message, .summary p, .pyramid-note { overflow-wrap: anywhere; }
+.pyramid-note-image { flex: none; }
+
+@media (max-width: 70rem) {
+  .sidebar { max-width: calc(100vw - 48px); overscroll-behavior: contain; }
+  .navigation-scrim { position: fixed; inset: 0; z-index: 29; border: 0; border-radius: 0; background: var(--color-overlay); }
+  .mobile-menu, .drawer-close, .avatar, .top-back { width: 44px; height: 44px; }
+}
+@media (min-width: 70.001rem) { .navigation-scrim { display: none; } }
+
+@media (max-width: 42.5rem) {
+  .topbar-inner { gap: var(--space-xs); }
+  .update-check { width: 44px; padding: 0; font-size: 0; gap: 0; }
+  .breadcrumb { font-size: var(--text-xs); }
+  .breadcrumb span { margin-inline: var(--space-3xs); }
+  .collection-heading { flex-direction: column; align-items: stretch; }
+  .collection-heading .primary-button { align-self: start; }
+  .collection-page .collection-controls { flex-direction: column; align-items: stretch; }
+  .collection-controls .search-box { flex: none; width: 100%; max-width: none; }
+  .collection-page .csv-actions { width: 100%; }
+  .csv-actions > button { flex: 1 1 auto; }
+  .shelf-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+  .shelf-filters button { min-width: 0; gap: var(--space-3xs); padding-inline: var(--space-2xs); }
+  .shelf-filters svg { display: none; }
+  .filter-count { padding-inline: 0; }
+  .fragrance-grid { gap: var(--space-sm); }
+  .card-menu { width: 44px; height: 44px; flex: none; }
+  .fragrance-footer { gap: var(--space-3xs); }
+  .progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+  .progress .connector { display: none; }
+  .progress button { min-width: 0; min-height: 44px; padding: 0; flex-direction: column; white-space: normal; text-align: center; font-size: var(--text-xs); }
+  .progress button:not(.current) > span:last-child { display: block; }
+  .step-number { flex: none; }
+  .library-toolbar { flex-direction: column; align-items: stretch; }
+  .library-toolbar .search-box { width: 100%; }
+  .note-toolbar-actions { justify-content: space-between; flex-wrap: wrap; }
+  .new-note-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .note-entry { flex-wrap: wrap; }
+  .note-input-wrap { min-width: 0; flex-basis: 100%; }
+  .note-entry > button { min-height: 44px; }
+  .note-card-body input { max-width: 100%; min-width: 0; }
+  .note-manage-actions button, .note-image-form button, .edit-categories-button, .note-category-form button, .note-source-link { min-height: 44px; display: inline-flex; align-items: center; }
+  .note-manage-actions, .note-image-form > div { column-gap: var(--space-md); row-gap: 0; }
+  .form-footer { flex-direction: column; align-items: stretch; }
+  .form-footer > div { width: 100%; }
+  .form-footer > div > button { flex: 1; }
+  .detail-rating strong { font-size: var(--text-xl); }
+  .theme-toggle { width: 100%; text-align: start; }
+  .palette-button { flex: 1 1 140px; padding-inline: var(--space-sm); }
+  .dialog-backdrop { padding: max(var(--space-sm), env(safe-area-inset-top)) var(--space-sm) max(var(--space-sm), env(safe-area-inset-bottom)); }
+  .profile-dialog { max-height: calc(100dvh - 48px); padding: var(--space-lg); }
+  .profile-dialog h2 { padding-right: 40px; }
+  .dialog-close { width: 44px; height: 44px; top: 8px; right: 8px; }
+  .dialog-actions, .profile-url-row { flex-wrap: wrap; }
+  .dialog-actions > button { flex: 1 1 auto; white-space: normal; }
+  .profile-url-row input { flex: 1 1 100%; }
+  .update-notice { flex-wrap: wrap; }
+}
+@media (max-width: 23rem) {
+  .shelf-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pagination > div { flex-wrap: wrap; gap: var(--space-xs); }
+}
+
+/* Truncate the current crumb itself, keeping the parent link reachable. */
+.breadcrumb { display: flex; align-items: center; }
+.breadcrumb > button, .breadcrumb > span:not([aria-current]) { flex: none; }
+.breadcrumb > [aria-current] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
