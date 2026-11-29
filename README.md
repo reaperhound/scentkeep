@@ -18,6 +18,7 @@ Download the latest version from [GitHub Releases](https://github.com/reaperhoun
 
 | System | Download | Install |
 | --- | --- | --- |
+| Android (ARM64) | `.apk` | Open the APK on your phone and allow installation from your browser or file manager when prompted. |
 | Windows | `.exe` or `.msi` | Open the installer and follow its prompts. |
 | macOS | `.dmg` | Open the disk image and drag Scentkeep to Applications. The universal build supports Intel and Apple silicon. |
 | Arch Linux | `.pkg.tar.zst` | Run `sudo pacman -U ./scentkeep-*.pkg.tar.zst` in the download directory. |
