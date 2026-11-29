@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+use keyring_android as keyring;
 #[cfg(target_os = "linux")]
 use javascriptcore::ValueExt;
 use scraper::{Html, Selector};

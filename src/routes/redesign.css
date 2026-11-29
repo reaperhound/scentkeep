@@ -480,3 +480,12 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .saffron-swatch span:nth-child(3) { background: var(--color-saffron-3); }
 .saffron-swatch span:nth-child(4) { background: var(--color-saffron-4); }
 .saffron-swatch { outline: 1px solid var(--color-field-edge); outline-offset: -1px; }
+
+/* Keep Android's edge-to-edge system bars clear of app controls. */
+html.native-mobile body {
+  padding-top: max(env(safe-area-inset-top, 0px), 32px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+}
+html.native-mobile .sidebar {
+  padding-top: max(env(safe-area-inset-top, 0px), 32px);
+}

@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+use keyring_android as keyring;
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

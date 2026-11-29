@@ -835,6 +835,11 @@ fn set_note_categories(
 }
 
 #[tauri::command]
+fn is_mobile() -> bool {
+    cfg!(mobile)
+}
+
+#[tauri::command]
 fn can_install_update() -> bool {
     #[cfg(mobile)]
     {
@@ -860,6 +865,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .setup(|app| {
+            #[cfg(target_os = "android")]
+            keyring_android::set_default_store(android_native_keyring_store::Store::new()?);
             backup::resume_backups(app.handle());
             Ok(())
         })
@@ -877,6 +884,7 @@ pub fn run() {
             rename_note,
             delete_note,
             can_install_update,
+            is_mobile,
             backup::get_backup_folder,
             backup::set_backup_folder,
             backup::get_webdav_backup,
