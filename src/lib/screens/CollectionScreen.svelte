@@ -155,9 +155,9 @@
             <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
             {#if item.brand}<p>{item.brand}</p>{/if}
           </div>
-          <div class="fragrance-art">
+          <button class="fragrance-art" type="button" aria-label={`View ${item.name}`} onclick={() => { openMenuId = null; onOpen(item); }}>
             {#if item.imageUrl}<img src={item.imageUrl} alt="" />{:else}<NavIcon name="bottle" size={60} />{/if}
-          </div>
+          </button>
           <div class="fragrance-footer">
             <div class="listing-meta">
               <img class="sex-icon" src={sexIconFor(item.audience)} alt={item.audience} title={item.audience} />

@@ -92,7 +92,7 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .pagination button:hover:not(:disabled) { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-paper); }
 .fragrance-card { min-width: 0; cursor: pointer; }
 .fragrance-card:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 5px; }
-.fragrance-art { display: grid; place-items: center; position: relative; aspect-ratio: 4 / 4.5; background: var(--color-paper); color: var(--color-muted); overflow: visible; }
+.fragrance-art { display: grid; place-items: center; position: relative; width: 100%; padding: 0; border: 0; aspect-ratio: 4 / 4.5; background: var(--color-paper); color: var(--color-muted); overflow: visible; }
 .fragrance-art img { max-width: 80%; max-height: 80%; object-fit: contain; }
 .bottle-placeholder { color: var(--color-muted); }
 .fragrance-info { padding: var(--space-sm) var(--space-3xs) 0; }

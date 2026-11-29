@@ -2,11 +2,33 @@
   import type { AccordBar } from '$lib/backend';
   import './accord-bars.css';
 
+  // Keep category colors independent of the surrounding UI theme.
+  const colors = ['#edcc68', '#a9c8e7', '#c3b5df', '#d9b4c8', '#abc5a0', '#e4ab8d', '#9bd2cc'];
+  function categoryColor(key: string) {
+    if (/citrus/.test(key)) return 0;
+    if (/wood|moss|herb|green/.test(key)) return 4;
+    if (/musk|amber|animal/.test(key)) return 3;
+    if (/spic/.test(key)) return 5;
+    if (/flor|violet/.test(key)) return 2;
+    if (/aquatic|marine|fresh/.test(key)) return 1;
+    if (/textile|cotton/.test(key)) return 6;
+    return [...key].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0) % colors.length;
+  }
+
   let {
     accords,
     loading = false,
     error = ''
   }: { accords: AccordBar[]; loading?: boolean; error?: string } = $props();
+  let accordColors = $derived.by(() => {
+    const used = new Set<number>();
+    return accords.map((accord) => {
+      let index = categoryColor(accord.key.toLowerCase());
+      while (used.has(index) && used.size < colors.length) index = (index + 1) % colors.length;
+      used.add(index);
+      return colors[index];
+    });
+  });
 </script>
 
 <section class="detail-section accord-section" aria-labelledby="main-accords-title">
@@ -24,8 +46,8 @@
     <p class="accord-state accord-state-error" role="alert">Could not calculate accords: {error}</p>
   {:else if accords.length}
     <ol class="accord-list" aria-describedby="main-accords-description">
-      {#each accords as accord}
-        <li class="accord-row" title={`Contributing notes: ${accord.contributingNotes.join(', ')}`}>
+      {#each accords as accord, index}
+        <li class="accord-row" style:--accord-fill={accordColors[index]} title={`Contributing notes: ${accord.contributingNotes.join(', ')}`}>
           <div
             class="accord-meter"
             role="meter"
