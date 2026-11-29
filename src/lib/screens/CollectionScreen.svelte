@@ -39,7 +39,13 @@
 
   const PAGE_SIZE = 12;
   let search = $state('');
-  let filter = $state<'All' | 'Owned' | 'Wishlist' | 'Empties'>('All');
+  const filters = [
+    { name: 'All', icon: 'grid', shelf: null },
+    { name: 'Owned', icon: 'library', shelf: 'Collection' },
+    { name: 'Wishlist', icon: 'wishlist', shelf: 'Wishlist' },
+    { name: 'Empties', icon: 'empties', shelf: 'Empties' }
+  ] as const;
+  let filter = $state<(typeof filters)[number]>(filters[0]);
   let layout = $state<'grid' | 'list'>('grid');
   let page = $state(1);
   let openMenuId = $state<number | null>(null);
@@ -52,12 +58,21 @@
   ];
   const sexIconFor = (audience: string) => categories.find((item) => item.value === audience)?.icon ?? categories[2].icon;
   const visibleEntries = $derived(entries.filter((item) =>
-    (activeShelf === 'Collection' ? (filter === 'All' || (filter === 'Owned' ? item.shelf === 'Collection' : item.shelf === filter)) : item.shelf === activeShelf) &&
+    (activeShelf === 'Collection' ? (filter.shelf === null || item.shelf === filter.shelf) : item.shelf === activeShelf) &&
     `${item.name} ${item.brand} ${item.collection}`.toLowerCase().includes(search.toLowerCase())
   ));
+  const isNewCollection = $derived(entries.length === 0 && activeShelf === 'Collection' && !search);
   const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE)));
   const currentPage = $derived(Math.min(page, pageCount));
   const pagedEntries = $derived(visibleEntries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE));
+
+  $effect(() => {
+    search;
+    activeShelf;
+    filter;
+    layout;
+    openMenuId = null;
+  });
 
   $effect(() => {
     search;
@@ -68,6 +83,7 @@
 
   async function changePage(nextPage: number) {
     page = nextPage;
+    openMenuId = null;
     await tick();
     listElement?.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -77,7 +93,15 @@
 </script>
 
 <div class="page-content collection-page">
-  <div class="heading collection-heading"><div><h1>{activeShelf}</h1><p>A home for every scent worth remembering.</p></div></div>
+  <div class="heading collection-heading">
+    <div>
+      <h1>{activeShelf}</h1>
+      <p>{activeShelf === 'Wishlist' ? 'Fragrances you want to try.' : activeShelf === 'Empties' ? 'Fragrances you’ve finished.' : 'Your personal fragrance catalogue.'}</p>
+    </div>
+    {#if !isNewCollection}
+      <button class="primary-button" onclick={onAdd}><NavIcon name="add" size={18} />Add fragrance</button>
+    {/if}
+  </div>
   {#if success}<div class="message success">{success}</div>{/if}
   {#if error}<div class="message error">{error}</div>{/if}
   {#if webdavBackup?.needsSync}<div class="message import-result" role="status">This WebDAV folder already has backups. Sync them before making changes on this device.</div>{/if}
@@ -85,22 +109,71 @@
     <div class="message import-result" role="status"><strong>Imported {csvReport.result.imported} {csvReport.result.imported === 1 ? 'fragrance' : 'fragrances'}.</strong>{#if csvReport.result.duplicates.length}<p>Skipped {csvReport.result.duplicates.length} duplicate {csvReport.result.duplicates.length === 1 ? 'fragrance' : 'fragrances'}:</p><ul>{#each csvReport.result.duplicates as duplicate}<li>{duplicate}</li>{/each}</ul>{/if}</div>
   {/if}
   <div class="collection-controls">
-    <div class="collection-search"><label class="search-box"><NavIcon name="search" size={18} /><input aria-label="Search fragrances" placeholder="Search fragrances or brands..." bind:value={search} /></label><button class="filter-button" type="button" aria-label={filter === 'Owned' ? 'Show all fragrances' : 'Show owned fragrances'} title={filter === 'Owned' ? 'Show all fragrances' : 'Show owned fragrances'} onclick={() => filter = filter === 'Owned' ? 'All' : 'Owned'}><NavIcon name="filter" size={18} /><span>Filters</span></button></div>
-    <div class="csv-actions">{#if webdavBackup}<button class="back-button" type="button" disabled={webdavSyncing} onclick={onSync}><NavIcon name="refresh" size={18} /><span>{webdavSyncing ? 'Syncing…' : 'Sync from WebDAV'}</span></button>{/if}<button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button><button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button><button class="primary-button" onclick={onAdd}><NavIcon name="add" size={18} /><span>Add fragrance</span></button><input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden /></div>
+    <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
+    <div class="csv-actions">
+      {#if webdavBackup}<button class="back-button" type="button" disabled={webdavSyncing} onclick={onSync}><NavIcon name="refresh" size={18} /><span>{webdavSyncing ? 'Syncing…' : 'Sync from WebDAV'}</span></button>{/if}
+      <button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button>
+      <button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button>
+      <input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden />
+    </div>
   </div>
   <div class="collection-subbar">
-    <div class="shelf-filters">{#if activeShelf === 'Collection'}{#each ['All', 'Owned', 'Wishlist', 'Empties'] as option}<button type="button" class:active={filter === option} onclick={() => filter = option as typeof filter}><NavIcon name={option === 'All' ? 'grid' : option === 'Owned' ? 'library' : option === 'Wishlist' ? 'wishlist' : 'empties'} size={18} /><span>{option}</span><span class="filter-count">{option === 'All' ? entries.length : option === 'Owned' ? entries.filter((item) => item.shelf === 'Collection').length : entries.filter((item) => item.shelf === option).length}</span></button>{/each}{/if}</div>
-    <div class="collection-view"><span>{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span><div class="layout-switch"><button type="button" class:active={layout === 'grid'} aria-label="Grid view" onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button><button type="button" class:active={layout === 'list'} aria-label="List view" onclick={() => layout = 'list'}><NavIcon name="list" size={18} /></button></div></div>
+    {#if activeShelf === 'Collection'}
+      <div class="shelf-filters" role="group" aria-label="Filter fragrances">
+        {#each filters as option (option.name)}
+          <button type="button" class:active={filter.name === option.name} aria-pressed={filter.name === option.name} onclick={() => filter = option}>
+            <NavIcon name={option.icon} size={16} /><span>{option.name}</span>
+            <span class="filter-count">{option.shelf === null ? entries.length : entries.filter((item) => item.shelf === option.shelf).length}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    <div class="collection-view">
+      <span role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
+      <div class="layout-switch" role="group" aria-label="Collection layout">
+        <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
+        <button type="button" class:active={layout === 'list'} aria-label="List view" aria-pressed={layout === 'list'} onclick={() => layout = 'list'}><NavIcon name="list" size={18} /></button>
+      </div>
+    </div>
   </div>
   {#if visibleEntries.length === 0}
-    <div class="empty-state"><div><NavIcon name="bottle" size={48} /></div><h2>{entries.length === 0 ? 'Your collection is waiting' : 'No fragrances found'}</h2><p>{entries.length === 0 ? 'Add your first fragrance to start your scent journal.' : 'Try another search or filter.'}</p>{#if entries.length === 0}<button class="primary-button" onclick={onAdd}>Add your first fragrance <NavIcon name="forward" size={18} /></button>{/if}</div>
+    <section class="empty-state" class:collection-welcome={isNewCollection} aria-labelledby="empty-collection-title">
+      <div class="empty-copy">
+        <h2 id="empty-collection-title">{isNewCollection ? 'Your collection is waiting' : 'No fragrances found'}</h2>
+        <p>{isNewCollection ? 'Add your first fragrance to start your scent journal.' : search || (activeShelf === 'Collection' && filter.shelf) ? 'Try another search or filter.' : 'Fragrances on this shelf will appear here.'}</p>
+        {#if isNewCollection}<button class="primary-button" onclick={onAdd}>Add your first fragrance <NavIcon name="forward" size={18} /></button>{/if}
+      </div>
+      {#if isNewCollection}
+        <div class="empty-art" aria-hidden="true"><span><NavIcon name="bottle" size={68} /></span></div>
+      {/if}
+    </section>
   {:else}
     <div class="fragrance-grid" class:list-layout={layout === 'list'} bind:this={listElement}>
       {#each pagedEntries as item}
-        <div class="fragrance-card" role="link" tabindex="0" aria-label={`View details for ${item.name}`} onclick={() => onOpen(item)} onkeydown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen(item); } }}>
-          <div class="fragrance-art">{#if item.imageUrl}<img src={item.imageUrl} alt={item.name} />{:else}<NavIcon name="bottle" size={72} />{/if}<div class="card-menu-wrap"><button class="card-menu" type="button" aria-label={`Actions for ${item.name}`} aria-expanded={openMenuId === item.id} onclick={(event) => { event.stopPropagation(); openMenuId = openMenuId === item.id ? null : (item.id ?? null); }}>···</button>{#if openMenuId === item.id}<div class="card-dropdown" role="menu" tabindex="-1" aria-label={`Actions for ${item.name}`} onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}><button type="button" role="menuitem" onclick={() => { openMenuId = null; onEdit(item); }}><NavIcon name="edit" size={16} /> Edit</button><button type="button" role="menuitem" class="delete-action" onclick={() => { openMenuId = null; onDelete(item); }}><NavIcon name="trash" size={16} /> Delete</button></div>{/if}</div></div>
-          <div class="fragrance-info"><h2>{item.name}</h2><div class="listing-meta"><img class="sex-icon" src={sexIconFor(item.audience)} alt={item.audience} title={item.audience} /><span class="concentration-label">{item.concentration || 'Concentration not set'}</span></div></div>
-        </div>
+        <article class="fragrance-card">
+          <div class="fragrance-info">
+            <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
+            {#if item.brand}<p>{item.brand}</p>{/if}
+          </div>
+          <div class="fragrance-art">
+            {#if item.imageUrl}<img src={item.imageUrl} alt="" />{:else}<NavIcon name="bottle" size={60} />{/if}
+          </div>
+          <div class="fragrance-footer">
+            <div class="listing-meta">
+              <img class="sex-icon" src={sexIconFor(item.audience)} alt={item.audience} title={item.audience} />
+              <span class="concentration-label">{item.concentration || 'Concentration not set'}</span>
+            </div>
+            <div class="card-menu-wrap" onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) openMenuId = null; }}>
+              <button class="card-menu" type="button" aria-label={`Actions for ${item.name}`} aria-expanded={openMenuId === item.id} onclick={() => openMenuId = openMenuId === item.id ? null : (item.id ?? null)}><NavIcon name="more" size={18} /></button>
+              {#if openMenuId === item.id}
+                <div class="card-dropdown" role="group" aria-label={`Actions for ${item.name}`}>
+                  <button type="button" onclick={() => { openMenuId = null; onEdit(item); }}><NavIcon name="edit" size={16} /> Edit</button>
+                  <button type="button" class="delete-action" onclick={() => { openMenuId = null; onDelete(item); }}><NavIcon name="trash" size={16} /> Delete</button>
+                </div>
+              {/if}
+            </div>
+          </div>
+        </article>
       {/each}
     </div>
     {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
