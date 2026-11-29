@@ -15,6 +15,13 @@
 
   const ratingFields = [{ key: 'scent', label: 'Scent' }, { key: 'longevity', label: 'Longevity' }, { key: 'sillage', label: 'Sillage' }, { key: 'bottle', label: 'Bottle' }, { key: 'valueForMoney', label: 'Value for money' }] as const;
   const imagesByName = $derived(new Map(noteImages.map((note) => [note.name.toLocaleLowerCase(), note.imageUrl])));
+  function handleKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'Escape' && event.key !== 'Backspace') return;
+    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"]')) return;
+    event.preventDefault();
+    onBack();
+  }
   function thumbnail(imageUrl: string, width = 50) {
     if (!imageUrl.startsWith('https://media.parfumo.com/notes_png/')) return imageUrl;
     const url = new URL(imageUrl);
@@ -24,8 +31,10 @@
   }
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <div class="page-content detail-page">
-  <button class="detail-back" onclick={onBack}>← Back to collection</button>
+  <button class="detail-back" title="Back to collection (Esc or Backspace)" aria-keyshortcuts="Escape Backspace" onclick={onBack}>← Back to collection</button>
   <div class="detail-layout">
     <div class="detail-left"><div class="detail-image">{#if fragrance.imageUrl}<img src={fragrance.imageUrl} alt={fragrance.name} />{:else}<div class="detail-placeholder"><NavIcon name="bottle" size={72} /><small>No bottle image</small></div>{/if}</div><div class="detail-image-caption">{fragrance.brand}, {fragrance.year}</div><button class="detail-edit" onclick={onEdit}>✎ Edit fragrance</button></div>
     <div class="detail-main">
