@@ -1001,7 +1001,7 @@ pub(crate) fn parfumo_status() -> Result<ParfumoStatus, String> {
 }
 
 #[tauri::command]
-pub(crate) fn open_parfumo_login(app: tauri::AppHandle) -> Result<(), String> {
+pub(crate) async fn open_parfumo_login(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(LOGIN_WINDOW) {
         #[cfg(target_os = "linux")]
         configure_parfumo_webview(&window)?;
@@ -1015,14 +1015,26 @@ pub(crate) fn open_parfumo_login(app: tauri::AppHandle) -> Result<(), String> {
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("parfumo-webview");
-    let window = WebviewWindowBuilder::new(&app, LOGIN_WINDOW, WebviewUrl::External(url))
+    // Apply Linux WebKit settings before Parfumo can start its first request.
+    #[cfg(target_os = "linux")]
+    let initial_url = Url::parse("about:blank").map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "linux"))]
+    let initial_url = url.clone();
+    let window = WebviewWindowBuilder::new(&app, LOGIN_WINDOW, WebviewUrl::External(initial_url))
         .title("Connect Parfumo")
         .inner_size(1100.0, 760.0)
         .data_directory(data_dir)
         .build()
         .map_err(|e| format!("Could not open Parfumo: {e}"))?;
     #[cfg(target_os = "linux")]
-    configure_parfumo_webview(&window)?;
+    {
+        let result = configure_parfumo_webview(&window)
+            .and_then(|()| window.navigate(url).map_err(|error| error.to_string()));
+        if let Err(error) = result {
+            let _ = window.close();
+            return Err(error);
+        }
+    }
     #[cfg(not(target_os = "linux"))]
     let _ = window;
     Ok(())
