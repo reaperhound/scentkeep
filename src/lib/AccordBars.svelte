@@ -2,8 +2,8 @@
   import type { AccordBar } from '$lib/backend';
   import './accord-bars.css';
 
-  // Keep category colors independent of the surrounding UI theme.
-  const colors = ['#edcc68', '#a9c8e7', '#c3b5df', '#d9b4c8', '#abc5a0', '#e4ab8d', '#9bd2cc'];
+  // Keep category assignments stable while the palette supplies their colors.
+  const colors = Array.from({ length: 7 }, (_, index) => `var(--color-accord-${index + 1})`);
   function categoryColor(key: string) {
     if (/citrus/.test(key)) return 0;
     if (/wood|moss|herb|green/.test(key)) return 4;

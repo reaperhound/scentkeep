@@ -28,7 +28,7 @@
 </script>
 
 <div class="parfumo-lookup">
-  <button type="button" disabled={busy || !status?.connected || currentQuery.length < 2} onclick={search}>
+  <button class="back-button" type="button" disabled={busy || !status?.connected || currentQuery.length < 2} onclick={search}>
     {busy ? 'Searching Parfumo…' : 'Search Parfumo notes'}
   </button>
   <small>{status === null ? 'Checking Parfumo connection…' : !status.connected ? 'Connect Parfumo in Settings to search its notes.' : currentQuery.length < 2 ? 'Enter at least two characters above to search Parfumo.' : 'Search Parfumo and select a note to add it to this layer.'}</small>
@@ -51,11 +51,13 @@
 </div>
 
 <style>
-  .parfumo-lookup { margin: 10px 0 16px; }
-  small { display: block; margin-top: 5px; color: #746b60; }
-  ul { list-style: none; padding: 0; max-height: 260px; overflow-y: auto; border: 1px solid #e5dfd5; border-radius: 8px; }
-  li button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 0; background: transparent; cursor: pointer; }
-  li button:hover, li button:focus-visible { background: #f4efe7; }
+  .parfumo-lookup { margin: var(--space-sm) 0 var(--space-md); }
+  small { display: block; margin-top: var(--space-xs); color: var(--color-muted); font-size: var(--text-xs); line-height: 1.5; }
+  p { margin-top: var(--space-xs); font-size: var(--text-sm); }
+  ul { list-style: none; margin: var(--space-sm) 0 0; padding: var(--space-2xs); max-height: 260px; overflow-y: auto; border: 1px solid var(--color-rule); border-radius: var(--radius-menu); background: var(--color-card); }
+  li button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-height: 44px; padding: var(--space-sm); text-align: left; border: 0; border-radius: var(--radius-input); background: transparent; color: var(--color-ink); cursor: pointer; }
+  li button:hover:not(:disabled), li button:focus-visible { background: var(--color-paper-2); }
   li button:disabled { opacity: .6; cursor: default; }
-  img { width: 40px; height: 40px; object-fit: contain; }
+  li button > span { min-width: 0; overflow-wrap: anywhere; }
+  img { flex: none; width: 40px; height: 40px; object-fit: contain; }
 </style>

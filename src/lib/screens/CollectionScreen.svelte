@@ -1,11 +1,14 @@
 <script lang="ts">
+  import AsyncImage from '$lib/AsyncImage.svelte';
   import { tick } from 'svelte';
   import type { CsvImportReport, Fragrance, WebdavBackup } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
+  import SelectMenu from '$lib/SelectMenu.svelte';
 
   let {
     entries,
     activeShelf,
+    brandsMode = false,
     success,
     error,
     csvReport,
@@ -23,6 +26,7 @@
   }: {
     entries: Fragrance[];
     activeShelf: 'Collection' | 'Wishlist' | 'Empties';
+    brandsMode?: boolean;
     success: string;
     error: string;
     csvReport: { kind: 'fragrances' | 'notes'; result: CsvImportReport } | null;
@@ -65,8 +69,33 @@
     } catch (cause) { pictureError = String(cause); }
     finally { pictureSaving = false; }
   }
+  let selectedBrand = $state('');
+  const brandKey = (brand: string) => brand.trim().toLocaleLowerCase();
+  const brands = $derived.by(() => {
+    const grouped = new Map<string, { key: string; name: string; count: number }>();
+    for (const item of entries) {
+      const key = brandKey(item.brand);
+      if (!key) continue;
+      const brand = grouped.get(key);
+      if (brand) brand.count += 1;
+      else grouped.set(key, { key, name: item.brand.trim(), count: 1 });
+    }
+    return [...grouped.values()].sort((a, b) => titleCollator.compare(a.name, b.name));
+  });
+  const brandEntries = $derived(brandsMode
+    ? entries.filter((item) => brandKey(item.brand) && (!selectedBrand || brandKey(item.brand) === selectedBrand))
+    : entries);
+  $effect(() => {
+    if (selectedBrand && !brands.some((brand) => brand.key === selectedBrand)) selectedBrand = '';
+  });
   let search = $state('');
-  let sort = $state<'newest' | 'oldest' | 'title-asc' | 'title-desc'>('newest');
+  const sortOptions = [
+    { value: 'newest', label: 'Recently added' },
+    { value: 'oldest', label: 'First added' },
+    { value: 'title-asc', label: 'Title: A–Z' },
+    { value: 'title-desc', label: 'Title: Z–A' }
+  ] as const;
+  let sort = $state<(typeof sortOptions)[number]['value']>('newest');
   const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
   function compareEntries(a: Fragrance, b: Fragrance) {
@@ -94,11 +123,11 @@
     { value: 'Unisex', icon: '/unisex-symbol-color-icon.svg' }
   ];
   const sexIconFor = (audience: string) => categories.find((item) => item.value === audience)?.icon ?? categories[2].icon;
-  const visibleEntries = $derived(entries.filter((item) =>
-    (activeShelf === 'Collection' ? (filter.shelf === null || item.shelf === filter.shelf) : item.shelf === activeShelf) &&
+  const visibleEntries = $derived(brandEntries.filter((item) =>
+    (brandsMode || activeShelf === 'Collection' ? (filter.shelf === null || item.shelf === filter.shelf) : item.shelf === activeShelf) &&
     `${item.name} ${item.brand} ${item.collection}`.toLowerCase().includes(search.toLowerCase())
   ).sort(compareEntries));
-  const isNewCollection = $derived(entries.length === 0 && activeShelf === 'Collection' && !search);
+  const isNewCollection = $derived(!brandsMode && entries.length === 0 && activeShelf === 'Collection' && !search);
   const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE)));
   const currentPage = $derived(Math.min(page, pageCount));
   const pagedEntries = $derived(visibleEntries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE));
@@ -106,6 +135,8 @@
   $effect(() => {
     search;
     activeShelf;
+    brandsMode;
+    selectedBrand;
     filter;
     sort;
     layout;
@@ -115,6 +146,8 @@
   $effect(() => {
     search;
     activeShelf;
+    brandsMode;
+    selectedBrand;
     filter;
     sort;
     page = 1;
@@ -134,8 +167,8 @@
 <div class="page-content collection-page">
   <div class="heading collection-heading">
     <div>
-      <h1>{activeShelf}</h1>
-      <p>{activeShelf === 'Wishlist' ? 'Fragrances you want to try.' : activeShelf === 'Empties' ? 'Fragrances you’ve finished.' : 'Your personal fragrance catalogue.'}</p>
+      <h1>{brandsMode ? 'Brands' : activeShelf}</h1>
+      <p>{brandsMode ? 'Explore fragrances from the brands you’ve added.' : activeShelf === 'Wishlist' ? 'Fragrances you want to try.' : activeShelf === 'Empties' ? 'Fragrances you’ve finished.' : 'Your personal fragrance catalogue.'}</p>
     </div>
     {#if !isNewCollection}
       <button class="primary-button" onclick={onAdd}><NavIcon name="add" size={18} />Add fragrance</button>
@@ -147,6 +180,15 @@
   {#if csvReport?.kind === 'fragrances'}
     <div class="message import-result" role="status"><strong>Imported {csvReport.result.imported} {csvReport.result.imported === 1 ? 'fragrance' : 'fragrances'}.</strong>{#if csvReport.result.duplicates.length}<p>Skipped {csvReport.result.duplicates.length} duplicate {csvReport.result.duplicates.length === 1 ? 'fragrance' : 'fragrances'}:</p><ul>{#each csvReport.result.duplicates as duplicate}<li>{duplicate}</li>{/each}</ul>{/if}</div>
   {/if}
+  {#if brandsMode}
+    <div class="brand-selector">
+      <span>Brand</span>
+      <SelectMenu label="Filter by brand" bind:value={selectedBrand} options={[
+        { value: '', label: `All brands (${brands.length})` },
+        ...brands.map((brand) => ({ value: brand.key, label: `${brand.name} (${brand.count})` }))
+      ]} />
+    </div>
+  {/if}
   <div class="collection-controls">
     <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
     <div class="csv-actions">
@@ -157,26 +199,21 @@
     </div>
   </div>
   <div class="collection-subbar">
-    {#if activeShelf === 'Collection'}
+    {#if brandsMode || activeShelf === 'Collection'}
       <div class="shelf-filters" role="group" aria-label="Filter fragrances">
         {#each filters as option (option.name)}
           <button type="button" class:active={filter.name === option.name} aria-pressed={filter.name === option.name} onclick={() => filter = option}>
             <NavIcon name={option.icon} size={16} /><span>{option.name}</span>
-            <span class="filter-count">{option.shelf === null ? entries.length : entries.filter((item) => item.shelf === option.shelf).length}</span>
+            <span class="filter-count">{option.shelf === null ? brandEntries.length : brandEntries.filter((item) => item.shelf === option.shelf).length}</span>
           </button>
         {/each}
       </div>
     {/if}
     <div class="collection-view">
-      <label class="collection-sort">
+      <div class="collection-sort">
         <span class="sort-label">Sort by</span>
-        <select aria-label="Sort fragrances" bind:value={sort}>
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
-          <option value="title-asc">Title: A–Z</option>
-          <option value="title-desc">Title: Z–A</option>
-        </select>
-      </label>
+        <SelectMenu label="Sort fragrances" bind:value={sort} options={[...sortOptions]} pill />
+      </div>
       <span role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
       <div class="layout-switch" role="group" aria-label="Collection layout">
         <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
@@ -188,7 +225,7 @@
     <section class="empty-state" class:collection-welcome={isNewCollection} aria-labelledby="empty-collection-title">
       <div class="empty-copy">
         <h2 id="empty-collection-title">{isNewCollection ? 'Your collection is waiting' : 'No fragrances found'}</h2>
-        <p>{isNewCollection ? 'Add your first fragrance to start your scent journal.' : search || (activeShelf === 'Collection' && filter.shelf) ? 'Try another search or filter.' : 'Fragrances on this shelf will appear here.'}</p>
+        <p>{isNewCollection ? 'Add your first fragrance to start your scent journal.' : search || selectedBrand || ((brandsMode || activeShelf === 'Collection') && filter.shelf) ? 'Try another search or filter.' : brandsMode ? 'Add a fragrance with a brand to see it here.' : 'Fragrances on this shelf will appear here.'}</p>
         {#if isNewCollection}<button class="primary-button" onclick={onAdd}>Add your first fragrance <NavIcon name="forward" size={18} /></button>{/if}
       </div>
       {#if isNewCollection}
@@ -197,14 +234,16 @@
     </section>
   {:else}
     <div class="fragrance-grid" class:list-layout={layout === 'list'} bind:this={listElement}>
-      {#each pagedEntries as item}
+      {#each pagedEntries as item (item.id ?? item)}
         <article class="fragrance-card">
           <div class="fragrance-info">
             <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
-            {#if item.brand}<p>{item.brand}</p>{/if}
+            {#if item.year}<span class="fragrance-year">{item.year}</span>{/if}
+            {#if item.brand}<p class="fragrance-brand">{item.brand}</p>{/if}
+            <span class="fragrance-rule" aria-hidden="true"></span>
           </div>
           <button class="fragrance-art" type="button" aria-label={`View ${item.name}`} onclick={() => { openMenuId = null; onOpen(item); }}>
-            {#if item.imageUrl}<img src={item.imageUrl} alt="" />{:else}<NavIcon name="bottle" size={60} />{/if}
+            {#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={60} />{/if}
           </button>
           <div class="fragrance-footer">
             <div class="listing-meta">
@@ -225,7 +264,7 @@
           {#if pictureId === item.id}
             <form class="picture-editor" aria-label={`Change picture for ${item.name}`} onsubmit={(event) => { event.preventDefault(); void savePicture(item); }}>
               <label for={`picture-${item.id}`}>Picture URL</label>
-              <input id={`picture-${item.id}`} type="url" bind:this={pictureInput} bind:value={pictureUrl} disabled={pictureSaving} placeholder="https://example.com/bottle.jpg" aria-describedby={`picture-hint-${item.id}`} />
+              <input class="text-input" id={`picture-${item.id}`} type="url" bind:this={pictureInput} bind:value={pictureUrl} disabled={pictureSaving} placeholder="https://example.com/bottle.jpg" aria-describedby={`picture-hint-${item.id}`} />
               <small id={`picture-hint-${item.id}`}>Paste an image link, or leave blank to remove the picture.</small>
               {#if /^https?:\/\//i.test(pictureUrl.trim())}<img class="picture-preview" src={pictureUrl.trim()} alt={`New picture for ${item.name}`} />{/if}
               {#if pictureError}<p class="message error" role="alert">{pictureError}</p>{/if}
@@ -243,9 +282,10 @@
 </div>
 
 <style>
+  .brand-selector { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); color: var(--color-ink); }
+
   /* Keep controls above the fragrance title's full-card click target. */
   .picture-editor { position: relative; z-index: 1; grid-column: 1 / -1; display: grid; gap: var(--space-sm); min-width: 0; padding: var(--space-md); border-top: 1px solid var(--color-rule); }
-  .picture-editor input { width: 100%; min-width: 0; padding: var(--space-sm); border: 1px solid var(--color-field-edge); border-radius: 8px; background: var(--color-paper-2); color: inherit; font: inherit; }
   .picture-editor small { line-height: 1.5; }
   .picture-preview { width: 100%; height: 120px; object-fit: contain; }
   .picture-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); }

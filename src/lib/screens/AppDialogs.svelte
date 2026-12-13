@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavIcon from '$lib/NavIcon.svelte';
   let {
     profileOpen = $bindable(), profileName = $bindable(), profilePicture = $bindable(), profilePictureUrl = $bindable(),
     backupOpen = $bindable(), backupFolder, choosingBackupFolder, backupError,
@@ -14,7 +15,7 @@
 {#if profileOpen}
   <div class="dialog-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) profileOpen = false; }}>
     <dialog open class="profile-dialog" aria-labelledby="profile-title">
-      <button class="dialog-close" type="button" aria-label="Close" onclick={() => profileOpen = false}>×</button>
+      <button class="dialog-close" type="button" aria-label="Close" onclick={() => profileOpen = false}><NavIcon name="close" size={18} /></button>
       <h2 id="profile-title">Edit profile</h2>
       <div class="profile-picture-preview">{#if profilePicture}<img src={profilePicture} alt="Profile preview" />{:else}<span>{profileName.trim().charAt(0).toUpperCase() || 'S'}</span>{/if}</div>
       <label class="field"><span class="field-label-row"><span class="field-label-text">Your name</span></span><input maxlength="60" bind:value={profileName} placeholder="Your name" /></label>

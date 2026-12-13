@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex';
+  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
   let { name, size = 20 }: { name: Icon; size?: number } = $props();
 </script>
 
@@ -44,6 +44,12 @@
     <path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4" />
   {:else if name === 'export'}
     <path d="M12 16V4m-4 4 4-4 4 4M4 17v4h16v-4" />
+  {:else if name === 'close'}
+    <path d="m6 6 12 12M6 18 18 6" />
+  {:else if name === 'check'}
+    <path d="m5 12 4 4L19 6" />
+  {:else if name === 'star'}
+    <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z" />
   {:else if name === 'female'}
     <circle cx="12" cy="9" r="6" /><path d="M12 15v7m-4-3h8" />
   {:else if name === 'male'}
