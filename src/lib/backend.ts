@@ -53,7 +53,7 @@ async function invoke<T>(command: string, args?: Parameters<typeof tauriInvoke>[
 }
 
 export type Fragrance = {
-  id?: number; collection: string; name: string; brand: string; year: number;
+  id?: number; createdAt?: string; collection: string; name: string; brand: string; year: number;
   audience: string; concentration: string; description: string; topNotes: string[]; heartNotes: string[];
   baseNotes: string[]; perfumer: string; bottleRating: number | null;
   ratings: { scent: number | null; longevity: number | null; sillage: number | null; bottle: number | null; valueForMoney: number | null };

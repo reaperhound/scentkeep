@@ -99,6 +99,7 @@ impl TryFrom<FragranceRow> for Fragrance {
     fn try_from(row: FragranceRow) -> Result<Self, Self::Error> {
         Ok(Self {
             id: None,
+            created_at: String::new(),
             collection: row.collection,
             name: row.name,
             brand: row.brand,
@@ -507,7 +508,8 @@ mod tests {
             perfumer TEXT, bottle_rating REAL, ratings TEXT NOT NULL DEFAULT '{}', rating_count INTEGER, image_url TEXT,
             shelf TEXT NOT NULL DEFAULT 'Collection', bottles_owned INTEGER NOT NULL DEFAULT 0,
             bottles_finished INTEGER NOT NULL DEFAULT 0, favourite INTEGER NOT NULL DEFAULT 0,
-            price_bought REAL, current_price REAL, concentration TEXT NOT NULL DEFAULT ''
+            price_bought REAL, current_price REAL, concentration TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         ); CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]');
         CREATE TABLE fragrance_notes (
             fragrance_id INTEGER NOT NULL REFERENCES fragrances(id) ON DELETE CASCADE,

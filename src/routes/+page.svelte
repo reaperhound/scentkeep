@@ -658,6 +658,15 @@
     editorVersion += 1;
     view = 'form'; error = ''; success = ''; mobileSidebarOpen = false;
   }
+  async function changeFragrancePicture(item: Fragrance, imageUrl: string) {
+    const current = entries.find((entry) => entry.id === item.id);
+    if (!current) throw new Error('This fragrance is no longer in your collection.');
+    const updated = { ...current, imageUrl };
+    await backend.updateFragrance(updated);
+    updateFragranceLocally(current, updated);
+    error = '';
+    success = `Picture updated for ${current.name}.`;
+  }
   async function remove(item: Fragrance) {
     if (item.id === undefined || !window.confirm(`Are you sure you want to delete "${item.name}"?`)) return;
     error = ''; success = '';
@@ -760,7 +769,7 @@
       <CollectionScreen
         {entries} {activeShelf} {success} {error} {csvReport} {csvBusy} {webdavBackup} {webdavSyncing}
         onSync={syncFromWebdav} onImport={(event) => importCsv(event, 'fragrances')} onExport={() => exportCsv('fragrances')}
-        onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove}
+        onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePicture={changeFragrancePicture}
       />
     </div>
   </main>

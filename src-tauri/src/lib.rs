@@ -12,6 +12,8 @@ mod parfumo;
 #[serde(rename_all = "camelCase")]
 struct Fragrance {
     id: Option<i64>,
+    #[serde(default)]
+    created_at: String,
     collection: String,
     name: String,
     brand: String,
@@ -494,13 +496,14 @@ fn load_fragrances(conn: &Connection) -> Result<Vec<Fragrance>, String> {
             note_layers.entry(id).or_default()[index].push(name);
         }
     }
-    let mut statement = conn.prepare("SELECT id, collection, name, brand, year, audience, description, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings FROM fragrances ORDER BY id DESC").map_err(|e| e.to_string())?;
+    let mut statement = conn.prepare("SELECT id, collection, name, brand, year, audience, description, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings, created_at FROM fragrances ORDER BY id DESC").map_err(|e| e.to_string())?;
     let rows = statement
         .query_map([], |row| {
             let id = row.get::<_, i64>(0)?;
             let layers = note_layers.remove(&id).unwrap_or_default();
             Ok(Fragrance {
                 id: Some(id),
+                created_at: row.get(19)?,
                 collection: row.get(1)?,
                 name: row.get(2)?,
                 brand: row.get(3)?,
@@ -1023,6 +1026,7 @@ mod tests {
         .unwrap();
         let mut fragrance = Fragrance {
             id: None,
+            created_at: String::new(),
             collection: String::new(),
             name: " rose garden ".into(),
             brand: "MAISON SCENT".into(),

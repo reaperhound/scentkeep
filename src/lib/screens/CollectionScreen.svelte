@@ -18,7 +18,8 @@
     onAdd,
     onOpen,
     onEdit,
-    onDelete
+    onDelete,
+    onChangePicture
   }: {
     entries: Fragrance[];
     activeShelf: 'Collection' | 'Wishlist' | 'Empties';
@@ -35,10 +36,46 @@
     onOpen: (item: Fragrance) => void;
     onEdit: (item: Fragrance) => void;
     onDelete: (item: Fragrance) => void;
+    onChangePicture: (item: Fragrance, imageUrl: string) => Promise<void>;
   } = $props();
 
   const PAGE_SIZE = 12;
+  let pictureId = $state<number | null>(null);
+  let pictureUrl = $state('');
+  let pictureError = $state('');
+  let pictureSaving = $state(false);
+  let pictureInput = $state<HTMLInputElement>();
+
+  async function changePicture(item: Fragrance) {
+    openMenuId = null;
+    pictureId = item.id ?? null;
+    pictureUrl = item.imageUrl;
+    pictureError = '';
+    await tick();
+    pictureInput?.focus();
+  }
+
+  async function savePicture(item: Fragrance) {
+    if (pictureSaving) return;
+    pictureSaving = true;
+    pictureError = '';
+    try {
+      await onChangePicture(item, pictureUrl.trim());
+      pictureId = null;
+    } catch (cause) { pictureError = String(cause); }
+    finally { pictureSaving = false; }
+  }
   let search = $state('');
+  let sort = $state<'newest' | 'oldest' | 'title-asc' | 'title-desc'>('newest');
+  const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+  function compareEntries(a: Fragrance, b: Fragrance) {
+    const addedOrder = (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.id ?? 0) - (b.id ?? 0);
+    if (sort === 'newest') return -addedOrder;
+    if (sort === 'oldest') return addedOrder;
+    const titleOrder = titleCollator.compare(a.name, b.name);
+    return (sort === 'title-asc' ? titleOrder : -titleOrder) || addedOrder;
+  }
   const filters = [
     { name: 'All', icon: 'grid', shelf: null },
     { name: 'Owned', icon: 'library', shelf: 'Collection' },
@@ -60,7 +97,7 @@
   const visibleEntries = $derived(entries.filter((item) =>
     (activeShelf === 'Collection' ? (filter.shelf === null || item.shelf === filter.shelf) : item.shelf === activeShelf) &&
     `${item.name} ${item.brand} ${item.collection}`.toLowerCase().includes(search.toLowerCase())
-  ));
+  ).sort(compareEntries));
   const isNewCollection = $derived(entries.length === 0 && activeShelf === 'Collection' && !search);
   const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE)));
   const currentPage = $derived(Math.min(page, pageCount));
@@ -70,6 +107,7 @@
     search;
     activeShelf;
     filter;
+    sort;
     layout;
     openMenuId = null;
   });
@@ -78,6 +116,7 @@
     search;
     activeShelf;
     filter;
+    sort;
     page = 1;
   });
 
@@ -129,6 +168,15 @@
       </div>
     {/if}
     <div class="collection-view">
+      <label class="collection-sort">
+        <span class="sort-label">Sort by</span>
+        <select aria-label="Sort fragrances" bind:value={sort}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="title-asc">Title: A–Z</option>
+          <option value="title-desc">Title: Z–A</option>
+        </select>
+      </label>
       <span role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
       <div class="layout-switch" role="group" aria-label="Collection layout">
         <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
@@ -168,14 +216,37 @@
               {#if openMenuId === item.id}
                 <div class="card-dropdown" role="group" aria-label={`Actions for ${item.name}`}>
                   <button type="button" onclick={() => { openMenuId = null; onEdit(item); }}><NavIcon name="edit" size={16} /> Edit</button>
+                  <button type="button" disabled={pictureSaving} onclick={() => changePicture(item)}><NavIcon name="bottle" size={16} /> Change picture</button>
                   <button type="button" class="delete-action" onclick={() => { openMenuId = null; onDelete(item); }}><NavIcon name="trash" size={16} /> Delete</button>
                 </div>
               {/if}
             </div>
           </div>
+          {#if pictureId === item.id}
+            <form class="picture-editor" aria-label={`Change picture for ${item.name}`} onsubmit={(event) => { event.preventDefault(); void savePicture(item); }}>
+              <label for={`picture-${item.id}`}>Picture URL</label>
+              <input id={`picture-${item.id}`} type="url" bind:this={pictureInput} bind:value={pictureUrl} disabled={pictureSaving} placeholder="https://example.com/bottle.jpg" aria-describedby={`picture-hint-${item.id}`} />
+              <small id={`picture-hint-${item.id}`}>Paste an image link, or leave blank to remove the picture.</small>
+              {#if /^https?:\/\//i.test(pictureUrl.trim())}<img class="picture-preview" src={pictureUrl.trim()} alt={`New picture for ${item.name}`} />{/if}
+              {#if pictureError}<p class="message error" role="alert">{pictureError}</p>{/if}
+              <div class="picture-actions">
+                <button class="back-button" type="button" disabled={pictureSaving} onclick={() => pictureId = null}>Cancel</button>
+                <button class="primary-button" type="submit" disabled={pictureSaving || pictureUrl.trim() === item.imageUrl}>{pictureSaving ? 'Saving…' : 'Save picture'}</button>
+              </div>
+            </form>
+          {/if}
         </article>
       {/each}
     </div>
     {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
   {/if}
 </div>
+
+<style>
+  /* Keep controls above the fragrance title's full-card click target. */
+  .picture-editor { position: relative; z-index: 1; grid-column: 1 / -1; display: grid; gap: var(--space-sm); min-width: 0; padding: var(--space-md); border-top: 1px solid var(--color-rule); }
+  .picture-editor input { width: 100%; min-width: 0; padding: var(--space-sm); border: 1px solid var(--color-field-edge); border-radius: 8px; background: var(--color-paper-2); color: inherit; font: inherit; }
+  .picture-editor small { line-height: 1.5; }
+  .picture-preview { width: 100%; height: 120px; object-fit: contain; }
+  .picture-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); }
+</style>
