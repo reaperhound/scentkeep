@@ -28,7 +28,7 @@
     if (!imageUrl.startsWith('https://media.parfumo.com/notes_png/')) return imageUrl;
     const url = new URL(imageUrl);
     url.searchParams.set('width', String(width));
-    url.searchParams.set('aspect_ratio', '1:1');
+    url.searchParams.delete('aspect_ratio');
     return url.toString();
   }
 </script>
@@ -46,7 +46,7 @@
       <AccordBars {accords} loading={accordsLoading} error={accordsError} />
       <section class="detail-section"><div class="detail-section-title"><h2>Fragrance pyramid</h2></div>
         {#each [{ title: 'Top notes', notes: fragrance.topNotes }, { title: 'Heart notes', notes: fragrance.heartNotes }, { title: 'Base notes', notes: fragrance.baseNotes }] as group}
-          <div class="pyramid-row"><div class="pyramid-label">{group.title}</div><div class="pyramid-notes">{#each group.notes as note}{@const image = imagesByName.get(note.toLocaleLowerCase())}<div class="pyramid-note"><div class="pyramid-note-image">{#if image}<img src={thumbnail(image)} alt="" />{:else}<NavIcon name="notes" size={18} />{/if}</div><span>{note}</span></div>{/each}{#if group.notes.length === 0}<span class="no-notes">No notes recorded</span>{/if}</div></div>
+          <div class="pyramid-row"><div class="pyramid-label">{group.title}</div><div class="pyramid-notes">{#each group.notes as note}{@const image = imagesByName.get(note.toLocaleLowerCase())}<div class="pyramid-note"><div class="pyramid-note-image" class:pyramid-note-placeholder={!image}>{#if image}<img src={thumbnail(image)} alt="" />{:else}<NavIcon name="notes" size={18} />{/if}</div><span>{note}</span></div>{/each}{#if group.notes.length === 0}<span class="no-notes">No notes recorded</span>{/if}</div></div>
         {/each}
       </section>
       <div class="detail-meta"><section><div class="detail-section-title"><h2>Perfumer</h2></div><p>{fragrance.perfumer || 'Not recorded'}</p></section><section><div class="detail-section-title"><h2>Overall rating</h2></div>{#if fragrance.bottleRating !== null}<div class="detail-rating"><strong>{fragrance.bottleRating.toFixed(1)}</strong><span>/ 10</span></div><div class="rating-bar"><div style={`width: ${fragrance.bottleRating * 10}%`}></div></div>{#if fragrance.ratings && ratingFields.some(({ key }) => fragrance.ratings[key] !== null)}<div class="rating-breakdown">{#each ratingFields as { key, label }}{#if fragrance.ratings[key] !== null}<small>{label}: {fragrance.ratings[key]?.toFixed(1)} / 10</small>{/if}{/each}</div>{/if}{:else}<p>Not rated yet</p>{/if}</section></div>

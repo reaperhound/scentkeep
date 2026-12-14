@@ -167,7 +167,7 @@
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--color-perfume-rule) 65%, transparent);
   border-radius: 28px;
-  background: var(--glass-card-sheen), var(--glass-perfume);
+  background: var(--glass-card-sheen), transparent;
   color: var(--color-perfume-ink);
   box-shadow: var(--glass-card-shadow);
   transition: border-color var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out);
@@ -229,7 +229,6 @@
   .notes-grid .note-card:hover { border-color: var(--color-perfume-rule); transform: translateY(-2px); }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .notes-grid .note-card { background: var(--color-perfume-paper); }
   .notes-grid .note-art::before { background: var(--color-perfume-stage); }
 }
 @media (max-width: 42.5rem) {
