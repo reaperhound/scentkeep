@@ -1,0 +1,294 @@
+:root {
+  --glass-surface: var(--color-card);
+  --glass-card-fill: var(--color-card);
+  --glass-perfume: var(--color-perfume-paper);
+  --glass-overlay: var(--color-card);
+  --glass-field: var(--color-card);
+  --glass-selection: var(--color-accent-wash);
+  --glass-highlight: light-dark(#ffffff84, #ffffff25);
+  --glass-rim: light-dark(#fffffff2, #ffffff68);
+  --glass-shade: light-dark(#261c4a25, #000b);
+  --glass-depth: light-dark(#261c4a20, #0007);
+  --glass-edge: inset 1px 1px 1px var(--glass-rim), inset -1px -2px 3px var(--glass-shade);
+  --glass-sheen:
+    radial-gradient(ellipse at 14% 0%, var(--glass-highlight), transparent 60%),
+    linear-gradient(154deg, transparent 48%, var(--glass-highlight) 100%);
+  --glass-shadow: var(--glass-edge), 0 12px 30px -10px var(--glass-depth);
+  --glass-card-sheen:
+    radial-gradient(ellipse at 12% 0%, var(--glass-highlight), transparent 57%),
+    radial-gradient(ellipse at 100% 100%, var(--glass-highlight), transparent 54%);
+  --glass-card-shadow:
+    inset 1px 2px 2px var(--glass-rim),
+    inset -1px -2px 3px var(--glass-shade),
+    inset 0 0 16px var(--glass-highlight),
+    0 14px 30px -12px var(--glass-depth);
+}
+
+.glass-filter-definitions { position: absolute; pointer-events: none; }
+
+.app-shell {
+  isolation: isolate;
+  background: var(--color-paper-2);
+}
+
+.swirl-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.swirl-backdrop span {
+  --swirl-x: clamp(85px, 21vw, 330px);
+  --swirl-y: clamp(100px, 24vh, 310px);
+  position: absolute;
+  inline-size: max(76vw, 510px);
+  block-size: max(88vh, 410px);
+  background: radial-gradient(ellipse in oklab,
+    color-mix(in oklab, var(--swirl-color) 43%, transparent),
+    color-mix(in oklab, var(--swirl-color) 26%, transparent) 31%,
+    transparent 70%);
+  transform: translate(-50%, -50%);
+  animation: backdrop-orbit 15s cubic-bezier(.45, .15, .55, .85) -3s infinite;
+}
+
+.swirl-backdrop span:nth-child(1) {
+  --swirl-color: var(--color-accord-3);
+  top: 30%;
+  left: 27%;
+}
+
+.swirl-backdrop span:nth-child(2) {
+  --swirl-color: var(--color-accord-1);
+  top: 56%;
+  left: 73%;
+  animation-duration: 18.5s;
+  animation-delay: -10s;
+}
+
+.swirl-backdrop span:nth-child(3) {
+  --swirl-color: var(--color-accent);
+  top: 72%;
+  left: 38%;
+  animation-duration: 21s;
+  animation-delay: -16s;
+  animation-direction: reverse;
+}
+
+.swirl-backdrop span:nth-child(n + 4) {
+  --swirl-x: clamp(60px, 13vw, 210px);
+  --swirl-y: clamp(65px, 17vh, 175px);
+  inline-size: max(48vw, 290px);
+  block-size: max(56vh, 270px);
+  opacity: .72;
+}
+
+.swirl-backdrop span:nth-child(4) {
+  --swirl-color: var(--color-accord-2);
+  top: 77%;
+  left: 73%;
+  animation-duration: 13s;
+  animation-delay: -8s;
+}
+
+.swirl-backdrop span:nth-child(5) {
+  --swirl-color: var(--color-accord-6);
+  top: 24%;
+  left: 56%;
+  animation-duration: 16.5s;
+  animation-delay: -13s;
+  animation-direction: reverse;
+}
+
+@keyframes backdrop-orbit {
+  0%, 100% { transform: translate(calc(-50% + var(--swirl-x)), -50%) rotate(-24deg) scale(1.15, .86); }
+  25% { transform: translate(-50%, calc(-50% + var(--swirl-y))) rotate(6deg) scale(.96, 1.14); }
+  50% { transform: translate(calc(-50% - var(--swirl-x)), -50%) rotate(22deg) scale(1.12, .98); }
+  75% { transform: translate(-50%, calc(-50% - var(--swirl-y))) rotate(-5deg) scale(.97, 1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swirl-backdrop span { animation: none; }
+}
+
+.sidebar, .topbar, .profile-dialog, .select-options,
+.card-dropdown, .category-options, .note-suggestions, .parfumo-note-results,
+.background-task {
+  background-color: var(--glass-overlay);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-shadow);
+}
+
+.sidebar, .topbar {
+  border: 1px solid color-mix(in oklab, var(--color-field-edge) 55%, transparent);
+  border-radius: 24px;
+}
+
+.topbar {
+  position: sticky;
+  z-index: 25;
+  top: var(--space-xs);
+  margin: var(--space-xs) var(--space-sm) 0;
+}
+
+@media (min-width: 70.001rem) {
+  .sidebar {
+    top: var(--space-sm);
+    height: calc(100dvh - 2 * var(--space-sm));
+    margin: var(--space-sm) 0 var(--space-sm) var(--space-sm);
+  }
+}
+
+.settings-card, .empty-state, .note-card, .form-card, .glass-panel {
+  background-color: var(--glass-card-fill);
+  background-image: var(--glass-card-sheen);
+  box-shadow: var(--glass-card-shadow);
+}
+
+.form-card {
+  border: 1px solid var(--color-rule);
+  padding-inline: clamp(var(--space-md), 3vw, var(--space-lg));
+}
+
+.back-button, .filter-button, .detail-edit, .parfumo-save-button, .parfumo-disconnect-button,
+.update-check, .pagination button, .sidebar-toggle, .drawer-close, .top-back, .mobile-menu,
+.dialog-close, .avatar, .palette-button, .choice-grid button, .note-toolbar-actions button,
+.note-entry > button, .new-note-form > button, .rename-note-form button[type='submit'],
+.nav-link.active, .nav-link:hover, .shelf-filters button.active, .layout-switch button.active,
+.glass-control, .fragrance-grid .fragrance-card .card-menu {
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-edge), 0 4px 9px -3px var(--glass-depth);
+}
+
+.back-button, .filter-button, .detail-edit, .parfumo-save-button,
+.update-check, .pagination button, .sidebar-toggle, .drawer-close, .top-back, .mobile-menu,
+.dialog-close, .palette-button, .choice-grid button, .note-toolbar-actions button,
+.note-entry > button, .new-note-form > button, .rename-note-form button[type='submit'],
+.glass-control {
+  background-color: var(--glass-surface);
+}
+
+.glass-control:not(:disabled):is(:hover, [aria-expanded='true']),
+.palette-button:hover:not(.active),
+.choice-grid button:hover:not(.selected),
+.note-toolbar-actions button:hover:not(:disabled) {
+  background-color: var(--color-paper-3);
+}
+
+.palette-button.active, .choice-grid button.selected,
+.nav-link.active, .shelf-filters button.active, .layout-switch button.active {
+  background-color: var(--glass-selection);
+  border-color: var(--color-field-edge);
+}
+
+.primary-button, .primary-button:hover:not(:disabled) {
+  background-image: linear-gradient(158deg, #ffffff57, transparent 43%, #0003);
+  box-shadow: var(--glass-edge), 0 5px 12px -3px var(--glass-depth);
+}
+
+.primary-button:active:not(:disabled) { box-shadow: inset 0 2px 4px var(--glass-shade); }
+
+.search-box, .text-input, .field input:not([type='checkbox']):not([type='range']),
+.field textarea, .category-trigger, .note-entry input, .new-note-form input,
+.note-image-form input, .rename-note-form input, .profile-url-row input {
+  background-color: var(--glass-field);
+  background-image: linear-gradient(to bottom, var(--glass-depth), transparent 45%);
+  box-shadow: inset 0 -1px 0 var(--glass-rim);
+}
+
+.theme-toggle-thumb {
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-edge), 0 2px 4px var(--glass-depth);
+}
+
+button:disabled { box-shadow: none; }
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --glass-surface: color-mix(in oklab, var(--color-card) 70%, transparent);
+    --glass-card-fill: color-mix(in oklab, var(--color-card) 46%, transparent);
+    --glass-perfume: color-mix(in oklab, var(--color-perfume-paper) 42%, transparent);
+    --glass-overlay: color-mix(in oklab, var(--color-card) 58%, transparent);
+    --glass-field: color-mix(in oklab, var(--color-card) 58%, transparent);
+    --glass-selection: color-mix(in oklab, var(--color-accent-wash) 75%, transparent);
+  }
+
+  .sidebar, .topbar, .profile-dialog, .select-options:popover-open, .card-dropdown,
+  .category-options, .note-suggestions, .parfumo-note-results {
+    -webkit-backdrop-filter: blur(6px) saturate(135%);
+    backdrop-filter: blur(6px) saturate(135%);
+  }
+
+  .settings-card, .empty-state, .note-card, .fragrance-card, .glass-panel {
+    -webkit-backdrop-filter: blur(3px) saturate(135%);
+    backdrop-filter: blur(3px) saturate(135%);
+  }
+  .detail-image {
+    background-color: color-mix(in oklab, var(--color-card) 10%, transparent);
+  }
+  .profile-dialog, .select-options, .card-dropdown, .category-options,
+  .note-suggestions, .parfumo-note-results {
+    background-color: color-mix(in oklab, var(--color-card) 86%, transparent);
+  }
+
+  @supports (backdrop-filter: url("#glass-lens")) {
+    [data-glass-lens]:not(:is(.nav-link, .shelf-filters button, .layout-switch button)),
+    [data-glass-lens]:is(.nav-link, .shelf-filters button, .layout-switch button):is(:hover, .active) {
+      backdrop-filter: var(--glass-lens) blur(1.5px) saturate(145%);
+    }
+    .primary-button[data-glass-lens] {
+      background-color: color-mix(in oklab, var(--color-action) 86%, transparent);
+    }
+    .primary-button[data-glass-lens]:hover:not(:disabled) {
+      background-color: color-mix(in oklab, var(--color-action-hover) 88%, transparent);
+    }
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      button[data-glass-lens]:hover:not(:disabled) {
+        background-image:
+          radial-gradient(ellipse 75px 34px at var(--glass-light-x, 30%) var(--glass-light-y, 0%), var(--glass-highlight), transparent),
+          var(--glass-sheen);
+      }
+      .primary-button[data-glass-lens]:hover:not(:disabled) {
+        background-image: radial-gradient(ellipse 75px 34px at var(--glass-light-x, 30%) var(--glass-light-y, 0%), #ffffff55, transparent),
+          linear-gradient(158deg, #ffffff32, transparent 43%, #0003);
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .app-shell { background: var(--color-paper); }
+  .swirl-backdrop { display: none; }
+  :root {
+    --glass-surface: var(--color-card);
+    --glass-card-fill: var(--color-card);
+    --glass-perfume: var(--color-perfume-paper);
+    --glass-overlay: var(--color-card);
+    --glass-field: var(--color-card);
+    --glass-selection: var(--color-accent-wash);
+    --glass-highlight: transparent;
+    --glass-rim: transparent;
+    --glass-shade: transparent;
+    --glass-depth: transparent;
+  }
+  .primary-button, .primary-button:hover:not(:disabled) { background-image: none; }
+  [data-glass-lens] { backdrop-filter: none !important; }
+  .sidebar, .topbar, .profile-dialog, .select-options:popover-open, .card-dropdown,
+  .category-options, .note-suggestions, .parfumo-note-results, .settings-card,
+  .empty-state, .note-card, .fragrance-card, .glass-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .detail-image { background-color: var(--color-card); }
+}
+
+@media (forced-colors: active) {
+  .nav-link.active, .shelf-filters button.active, .layout-switch button.active {
+    border-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .nav-link.active .nav-icon { color: inherit; }
+}

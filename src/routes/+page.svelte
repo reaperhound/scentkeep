@@ -19,11 +19,15 @@
   import NotesScreen from '$lib/screens/NotesScreen.svelte';
   import SettingsScreen from '$lib/screens/SettingsScreen.svelte';
   import { mountSakuga } from '$lib/sakuga';
+  import { mountLiquidGlass } from '$lib/liquidGlass';
   import './redesign.css';
   import './sakuga.css';
   import './perfume-cards.css';
+  import './liquid-glass.css';
 
   onMount(() => mountSakuga(document));
+  let glassDefinitions: SVGDefsElement;
+  onMount(() => mountLiquidGlass(glassDefinitions));
 
   onMount(installButtonSounds);
 
@@ -719,7 +723,14 @@
 
 <svelte:window onkeydown={(event) => { if (event.key === 'Escape') mobileSidebarOpen = false; }} />
 
+<svg class="glass-filter-definitions" width="0" height="0" aria-hidden="true">
+  <defs bind:this={glassDefinitions}></defs>
+</svg>
+
 <div class="app-shell" class:sidebar-collapsed={sidebarCollapsed} class:mobile-sidebar-open={mobileSidebarOpen}>
+  <div class="swirl-backdrop" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span>
+  </div>
   {#if showBackupProgress}
     <div class="background-task" role="status"><span class="save-spinner" aria-hidden="true"></span>Backing up in the background…</div>
   {:else if backupStatus.state === 'error'}

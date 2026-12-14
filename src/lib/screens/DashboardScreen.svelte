@@ -35,7 +35,7 @@
   {#if loading}
     <p class="dashboard-loading" role="status">Loading your fragrance journal…</p>
   {:else}
-    <nav class="shelf-overview" aria-label="Your fragrance shelves">
+    <nav class="shelf-overview glass-panel" aria-label="Your fragrance shelves">
       {#each shelves as shelf}
         <button onclick={() => onShelf(shelf.shelf)}>
           <NavIcon name={shelf.icon} size={22} /><span>{shelf.label}</span>
@@ -71,8 +71,8 @@
           </ol>
         {:else}<p class="section-description">Your brands will appear when you add a fragrance.</p>{/if}
         <div class="journal-links">
-          <button onclick={onNotes}><NavIcon name="notes" /><span>Perfume notes<small>{noteCount} notes in your library</small></span><NavIcon name="forward" size={16} /></button>
-          <button onclick={onSettings}><NavIcon name="settings" /><span>Settings &amp; backups<small>Manage connections and saved data</small></span><NavIcon name="forward" size={16} /></button>
+          <button class="glass-control" onclick={onNotes}><NavIcon name="notes" /><span>Perfume notes<small>{noteCount} notes in your library</small></span><NavIcon name="forward" size={16} /></button>
+          <button class="glass-control" onclick={onSettings}><NavIcon name="settings" /><span>Settings &amp; backups<small>Manage connections and saved data</small></span><NavIcon name="forward" size={16} /></button>
         </div>
       </section>
     </div>
@@ -81,7 +81,7 @@
 
 <style>
   .dashboard .heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-md); }
-  .shelf-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--space-xl) 0; border: 1px solid var(--color-rule); border-radius: var(--radius-input); overflow: hidden; background: var(--color-card); }
+  .shelf-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--space-xl) 0; border: 1px solid var(--color-rule); border-radius: var(--radius-card); overflow: hidden; }
   .shelf-overview button { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-lg); border: 0; background: transparent; text-align: left; min-width: 0; }
   .shelf-overview button + button { border-left: 1px solid var(--color-rule); }
   .shelf-overview strong { margin-left: auto; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
@@ -100,12 +100,12 @@
   .brand-ranking strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .brand-ranking strong span { font-size: var(--text-xs); font-weight: normal; color: var(--color-muted); }
   .journal-links { display: grid; gap: var(--space-sm); margin-top: var(--space-xl); }
-  .journal-links button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-md); background: var(--color-card); border: 1px solid var(--color-rule); border-radius: var(--radius-input); text-align: left; }
+  .journal-links button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-input); text-align: left; }
   .journal-links button > span { flex: 1; }
   small { display: block; margin-top: var(--space-2xs); line-height: 1.5; }
   .dashboard-empty { align-items: start; }
   .dashboard-empty p { line-height: 1.6; }
-  .shelf-overview button:hover, .recent-fragrance:hover, .journal-links button:hover { background-color: var(--color-paper-2); }
+  .shelf-overview button:hover, .recent-fragrance:hover { background-color: var(--color-paper-2); }
   .shelf-overview button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
   @media (max-width: 1000px) { .dashboard-columns { grid-template-columns: 1fr; } .shelf-overview button { padding: var(--space-md); } }
   @media (max-width: 540px) { .shelf-overview { grid-template-columns: 1fr; } .shelf-overview button { min-height: 56px; } .shelf-overview button + button { border-left: 0; border-top: 1px solid var(--color-rule); } .shelf-name { display: none; } }

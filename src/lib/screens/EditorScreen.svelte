@@ -117,7 +117,7 @@
   <div class="progress" aria-label="Form progress">{#each steps as label, index}<button type="button" class:current={step === index} class:done={step > index} aria-current={step === index ? 'step' : undefined} onclick={() => { if (fragrance.id !== undefined || index < step) { step = index; localError = ''; } }}><span class="step-number">{#if step > index}<NavIcon name="check" size={18} />{:else}0{index + 1}{/if}</span><span>{label}</span></button>{#if index < 2}<div class:filled={step > index} class="connector"></div>{/if}{/each}</div>
   {#if localError || error}<div class="message error" role="alert">{localError || error}</div>{/if}
   {#if step === 0}
-    <section class="parfumo-import" aria-label="Import from Parfumo">
+    <section class="parfumo-import glass-panel" aria-label="Import from Parfumo">
       <h2>Find on Parfumo</h2>
       <p>Search by fragrance or brand, or paste a fragrance link.{#if parfumoStatus?.connected === false} Connect Parfumo in Settings first.{/if}</p>
       <form onsubmit={(event) => { event.preventDefault(); searchParfumo(); }}>
@@ -189,7 +189,7 @@
 <style>
   /* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink · v2.0.0 */
   /* Hallmark · pre-emit critique: local import styles consume the shared journal tokens */
-  .parfumo-import { margin-bottom: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
+  .parfumo-import { margin-bottom: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); }
   .parfumo-import h2, .parfumo-import h3 { margin: 0 0 var(--space-xs); text-wrap: balance; }
   .parfumo-import p { line-height: 1.6; }
   .parfumo-import > p { margin-bottom: var(--space-md); color: var(--color-muted); font-size: var(--text-sm); }

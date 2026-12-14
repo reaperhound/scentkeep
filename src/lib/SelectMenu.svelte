@@ -117,7 +117,7 @@
   });
 </script>
 
-<button class="select-trigger" class:pill type="button" role="combobox" aria-label={label}
+<button class="select-trigger glass-control" class:pill type="button" role="combobox" aria-label={label}
   aria-haspopup="listbox" aria-expanded={expanded} aria-controls={`${id}-options`}
   aria-activedescendant={expanded ? `${id}-option-${highlighted}` : undefined}
   disabled={!options.length} bind:this={trigger} onkeydown={keydown}
@@ -136,12 +136,11 @@
 </div>
 
 <style>
-  .select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-md); max-width: 100%; min-width: 0; min-height: 44px; padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-field-edge); border-radius: var(--radius-input); background: var(--color-card); color: var(--color-ink); font: inherit; font-weight: 650; text-align: start; }
+  .select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-md); max-width: 100%; min-width: 0; min-height: 44px; padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-field-edge); border-radius: var(--radius-input); color: var(--color-ink); font: inherit; font-weight: 650; text-align: start; }
   .select-trigger.pill { border-color: var(--color-rule); border-radius: var(--radius-pill); }
-  .select-trigger:hover:not(:disabled), .select-trigger[aria-expanded='true'] { background: var(--color-paper-2); }
   .select-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .select-chevron { flex: none; width: 7px; height: 7px; margin: -3px var(--space-2xs) 0; border: solid var(--color-muted); border-width: 0 1.75px 1.75px 0; transform: rotate(45deg); }
-  .select-options { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: var(--space-2xs); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--color-field-edge); border-radius: var(--radius-menu); background: var(--color-card); color: var(--color-ink); box-shadow: 0 8px 20px var(--color-shadow); font: var(--text-sm)/1.5 var(--font-body); }
+  .select-options { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: var(--space-2xs); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--color-field-edge); border-radius: var(--radius-menu); color: var(--color-ink); font: var(--text-sm)/1.5 var(--font-body); }
   .select-options button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); width: 100%; min-height: 44px; padding: var(--space-xs) var(--space-sm); border: 0; border-radius: var(--radius-input); background: transparent; color: inherit; text-align: start; font: inherit; }
   .select-options button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .select-options button[aria-selected='true'] { color: var(--color-accent); font-weight: 700; }
