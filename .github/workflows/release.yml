@@ -67,6 +67,17 @@ jobs:
             }
           '
 
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          delimiter="$(node -p 'require("node:crypto").randomUUID()')"
+          {
+            printf 'body<<%s\n' "$delimiter"
+            cat RELEASE_NOTES.md
+            printf '\n%s\n' "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -75,7 +86,7 @@ jobs:
           tauriScript: npm run tauri
           tagName: ${{ github.ref_name }}
           releaseName: Scentkeep ${{ github.ref_name }}
-          releaseBody: Download the package for your operating system below. Linux packages are available for Arch (.pkg.tar.zst), Debian (.deb), and Fedora (.rpm), plus a portable AppImage.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
