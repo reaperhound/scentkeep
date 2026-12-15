@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
+  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'external' | 'tag' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
   let { name, size = 20 }: { name: Icon; size?: number } = $props();
 </script>
 
@@ -30,6 +30,10 @@
     <path d="m12 19-7-7 7-7M5 12h14" />
   {:else if name === 'forward'}
     <path d="m12 5 7 7-7 7M5 12h14" />
+  {:else if name === 'external'}
+    <path d="M7 17 17 7M9 7h8v8" />
+  {:else if name === 'tag'}
+    <path d="M3 3h7l10 10-7 7L3 10V3Z" /><circle cx="7" cy="7" r="1" />
   {:else if name === 'refresh'}
     <path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.5 9A7.5 7.5 0 0 1 18 6l2 1M4 17l2 1a7.5 7.5 0 0 0 12.5-3" />
   {:else if name === 'more'}

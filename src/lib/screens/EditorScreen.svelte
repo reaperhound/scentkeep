@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import NavIcon from '$lib/NavIcon.svelte';
   import ParfumoNoteSearch from '$lib/ParfumoNoteSearch.svelte';
   import { backend, type Fragrance, type ParfumoNote, type ParfumoStatus, type ParfumoFragranceResult, type ParfumoFragranceDraft } from '$lib/backend';
@@ -58,6 +59,8 @@
   const categories = [{ value: 'Women', icon: '/female.svg', label: 'Women' }, { value: 'Men', icon: '/male.svg', label: 'Men' }, { value: 'Unisex', icon: '/unisex-symbol-color-icon.svg', label: 'Unisex' }];
   const ratingFields = [{ key: 'scent', label: 'Scent' }, { key: 'longevity', label: 'Longevity' }, { key: 'sillage', label: 'Sillage' }, { key: 'bottle', label: 'Bottle' }, { key: 'valueForMoney', label: 'Value for money' }] as const;
   let step = $state(0);
+  let progress: HTMLElement;
+  let formError = $state<HTMLDivElement>();
   let localError = $state('');
   let categoryMenuOpen = $state(false);
   let concentrationMenuOpen = $state(false);
@@ -104,24 +107,46 @@
   function removeNote(kind: NoteLayer, index: number) {
     if (window.confirm(`Are you sure you want to remove the note "${fragrance[kind][index]}" from this fragrance?`)) fragrance[kind] = fragrance[kind].filter((_, i) => i !== index);
   }
-  function next() {
+  async function showStep(index: number) {
+    if (index === step) return;
     localError = '';
-    if (step === 0 && (!fragrance.name.trim() || !fragrance.brand.trim())) { localError = 'Add a fragrance name and brand to continue.'; return; }
-    if (step === 0 && entries.some((item) => item.id !== fragrance.id && item.name.trim().toLocaleLowerCase() === fragrance.name.trim().toLocaleLowerCase() && item.brand.trim().toLocaleLowerCase() === fragrance.brand.trim().toLocaleLowerCase())) { localError = 'This fragrance is already in your collection.'; return; }
-    if (step < 2) step += 1;
+    step = index;
+    await tick();
+    progress.querySelector<HTMLButtonElement>('[aria-current="step"]')?.focus({ preventScroll: true });
+    progress.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function next() {
+    if (step === 0 && (!fragrance.name.trim() || !fragrance.brand.trim())) {
+      localError = 'Add a fragrance name and brand to continue.';
+    } else if (step === 0 && entries.some((item) => item.id !== fragrance.id && item.name.trim().toLocaleLowerCase() === fragrance.name.trim().toLocaleLowerCase() && item.brand.trim().toLocaleLowerCase() === fragrance.brand.trim().toLocaleLowerCase())) {
+      localError = 'This fragrance is already in your collection.';
+    } else {
+      await showStep(step + 1);
+      return;
+    }
+    await tick();
+    formError?.focus();
   }
 </script>
 
 <div class="page-content">
-  <div class="heading"><div><h1>{fragrance.id === undefined ? 'Add a fragrance' : 'Edit fragrance'}</h1><p>Capture the details that make each scent unforgettable.</p></div><div class="step-count">Step 0{step + 1} <span>/ 03</span></div></div>
-  <div class="progress" aria-label="Form progress">{#each steps as label, index}<button type="button" class:current={step === index} class:done={step > index} aria-current={step === index ? 'step' : undefined} onclick={() => { if (fragrance.id !== undefined || index < step) { step = index; localError = ''; } }}><span class="step-number">{#if step > index}<NavIcon name="check" size={18} />{:else}0{index + 1}{/if}</span><span>{label}</span></button>{#if index < 2}<div class:filled={step > index} class="connector"></div>{/if}{/each}</div>
-  {#if localError || error}<div class="message error" role="alert">{localError || error}</div>{/if}
+  <div class="heading"><div><h1>{fragrance.id === undefined ? 'Add a fragrance' : 'Edit fragrance'}</h1><p>Capture the details that make each scent unforgettable.</p></div></div>
+  <nav class="progress" aria-label="Form progress" bind:this={progress}>
+    {#each steps as label, index}
+      <button type="button" class:current={step === index} class:done={step > index} aria-current={step === index ? 'step' : undefined} disabled={saving || (fragrance.id === undefined && index > step)} onclick={() => showStep(index)}>
+        <span class="step-number" aria-hidden="true">{#if step > index}<NavIcon name="check" size={18} />{:else}0{index + 1}{/if}</span><span>{label}</span>
+      </button>
+      {#if index < 2}<div class:filled={step > index} class="connector"></div>{/if}
+    {/each}
+  </nav>
+  {#if localError || error}<div class="message error" role="alert" tabindex="-1" bind:this={formError}>{localError || error}</div>{/if}
   {#if step === 0}
     <section class="parfumo-import glass-panel" aria-label="Import from Parfumo">
       <h2>Find on Parfumo</h2>
       <p>Search by fragrance or brand, or paste a fragrance link.{#if parfumoStatus?.connected === false} Connect Parfumo in Settings first.{/if}</p>
       <form onsubmit={(event) => { event.preventDefault(); searchParfumo(); }}>
-        <input class="text-input" aria-label="Parfumo fragrance search or link" placeholder="e.g. Dior Sauvage, or a Parfumo link" bind:value={parfumoQuery} disabled={parfumoBusy} />
+        <input class="text-input" aria-label="Parfumo fragrance search or link" placeholder="e.g. Dior Sauvage" bind:value={parfumoQuery} disabled={parfumoBusy} />
         <button type="submit" class="primary-button" disabled={parfumoBusy || parfumoQuery.trim().length < 2}>{parfumoBusy ? 'Loading…' : 'Search Parfumo'}</button>
       </form>
       {#if parfumoBusy}<p role="status">Reading the fragrance and note details from Parfumo…</p>{/if}
@@ -182,7 +207,7 @@
       <label class="favourite-field"><input type="checkbox" bind:checked={fragrance.favourite} /> Favourite</label><label class="field"><span class="field-label-row"><span class="field-label-text">Image URL</span><span class="field-hint">Optional</span></span><input type="url" placeholder="https://example.com/fragrance.jpg" bind:value={fragrance.imageUrl} /><small>A link to the bottle image. Leave blank to use a placeholder.</small></label><div class="summary"><div><strong>Ready for your collection</strong><p>{fragrance.name || 'Your fragrance'} by {fragrance.brand || 'your chosen house'}, {fragrance.year}, {fragrance.audience}</p></div></div>
     {/if}
   </div>
-  <div class="form-footer"><span>Fields marked <b>*</b> are required</span><div>{#if step > 0}<button class="back-button" disabled={saving} onclick={() => { step -= 1; localError = ''; }}>Back</button>{/if}{#if step < 2}<button class="primary-button" onclick={next}>Continue</button>{:else}<button class="primary-button" disabled={saving} onclick={onSave}>{#if saving}<span class="save-spinner" aria-hidden="true"></span>Saving…{:else}{fragrance.id === undefined ? 'Save fragrance' : 'Save changes'}{/if}</button>{/if}</div></div>
+  <div class="form-footer"><span>Fields marked <b>*</b> are required</span><div>{#if step > 0}<button class="back-button" disabled={saving} onclick={() => showStep(step - 1)}>Back</button>{/if}{#if step < 2}<button class="primary-button" onclick={next}>Continue</button>{:else}<button class="primary-button" disabled={saving} onclick={onSave}>{#if saving}<span class="save-spinner" aria-hidden="true"></span>Saving…{:else}{fragrance.id === undefined ? 'Save fragrance' : 'Save changes'}{/if}</button>{/if}</div></div>
   {#if saving}<p class="save-status" role="status">Saving your fragrance…</p>{/if}
 </div>
 

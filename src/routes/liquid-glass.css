@@ -1,138 +1,328 @@
 :root {
+  --radius-input: 14px;
+  --radius-card: 24px;
+  --radius-menu: 18px;
+  --radius-hero: 36px;
+  --workspace-inset: 24px;
+  --workspace-width: 1360px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  --glass-rim: light-dark(#ffffffed, #ffffff56);
+  --glass-shade: light-dark(#28204c24, #0008);
+  --glass-depth: light-dark(#31234f30, #07040f83);
+  --glass-line: light-dark(#ffffffae, #ffffff24);
+  --glass-highlight: light-dark(#ffffff9c, #e6ddff40);
+  --glass-polish: inset 0 1px 1px var(--glass-rim), inset 0 -1px 2px var(--glass-shade);
+  --glass-lift: var(--glass-polish), 0 18px 42px -25px var(--glass-depth);
+  --glass-float: var(--glass-polish), 0 14px 36px -17px var(--glass-depth);
+  --glass-button-shadow: var(--glass-polish), 0 4px 8px -4px var(--glass-depth);
+  --glass-sheen: linear-gradient(163deg, var(--glass-highlight), transparent 70%);
+  --glass-control-fill: var(--color-card);
+  --glass-chrome: var(--color-card);
   --glass-surface: var(--color-card);
-  --glass-card-fill: var(--color-card);
-  --glass-perfume: var(--color-perfume-paper);
-  --glass-overlay: var(--color-card);
-  --glass-field: var(--color-card);
+  --glass-panel: var(--color-card);
+  --glass-field: var(--color-paper);
   --glass-selection: var(--color-accent-wash);
-  --glass-highlight: light-dark(#ffffff84, #ffffff25);
-  --glass-rim: light-dark(#fffffff2, #ffffff68);
-  --glass-shade: light-dark(#261c4a25, #000b);
-  --glass-depth: light-dark(#261c4a20, #0007);
-  --glass-edge: inset 1px 1px 1px var(--glass-rim), inset -1px -2px 3px var(--glass-shade);
-  --glass-sheen:
-    radial-gradient(ellipse at 14% 0%, var(--glass-highlight), transparent 60%),
-    linear-gradient(154deg, transparent 48%, var(--glass-highlight) 100%);
-  --glass-shadow: var(--glass-edge), 0 12px 30px -10px var(--glass-depth);
-  --glass-card-sheen:
-    radial-gradient(ellipse at 12% 0%, var(--glass-highlight), transparent 57%),
-    radial-gradient(ellipse at 100% 100%, var(--glass-highlight), transparent 54%);
-  --glass-card-shadow:
-    inset 1px 2px 2px var(--glass-rim),
-    inset -1px -2px 3px var(--glass-shade),
-    inset 0 0 16px var(--glass-highlight),
-    0 14px 30px -12px var(--glass-depth);
+  --glass-hover: color-mix(in oklab, var(--color-accent) 11%, transparent);
+
+  --glass-prism-1: color-mix(in oklab, var(--color-accord-4) 78%, transparent);
+  --glass-prism-2: color-mix(in oklab, var(--color-accord-6) 70%, transparent);
+  --glass-prism-shadow: light-dark(#49337186, #090617bb);
+  --glass-arc: linear-gradient(138deg, var(--glass-rim), var(--glass-prism-1) 29%, var(--glass-prism-2) 54%, var(--glass-rim) 82%, var(--glass-prism-1));
+  --glass-hero:
+    radial-gradient(ellipse at 102% 7%, color-mix(in oklab, var(--color-accord-5) 62%, transparent), transparent 68%),
+    radial-gradient(ellipse at 58% 115%, color-mix(in oklab, var(--color-accord-6) 62%, transparent), transparent 70%),
+    linear-gradient(128deg, color-mix(in oklab, var(--color-card) 83%, transparent) 13%,
+      color-mix(in oklab, var(--color-paper-3) 72%, transparent));
+  --glass-stage:
+    radial-gradient(ellipse at 74% 0%, color-mix(in oklab, var(--color-accord-5) 46%, transparent), transparent 74%),
+    linear-gradient(147deg, var(--color-paper-2) 15%, var(--color-paper-3) 72%, var(--color-accent-wash));
 }
 
 .glass-filter-definitions { position: absolute; pointer-events: none; }
 
+html.native-mobile {
+  --safe-top: max(env(safe-area-inset-top, 0px), 32px);
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+  scroll-padding-top: calc(var(--safe-top) + 76px);
+}
+html.native-mobile body { background: var(--color-paper-2); }
+
 .app-shell {
   isolation: isolate;
-  background: var(--color-paper-2);
+  min-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  background: transparent;
 }
 
-.swirl-backdrop {
+.glass-atmosphere {
   position: fixed;
   z-index: -1;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
 }
 
-.swirl-backdrop span {
-  --swirl-x: clamp(85px, 21vw, 330px);
-  --swirl-y: clamp(100px, 24vh, 310px);
+.glass-atmosphere::before,
+.glass-atmosphere::after {
   position: absolute;
-  inline-size: max(76vw, 510px);
-  block-size: max(88vh, 410px);
-  background: radial-gradient(ellipse in oklab,
-    color-mix(in oklab, var(--swirl-color) 43%, transparent),
-    color-mix(in oklab, var(--swirl-color) 26%, transparent) 31%,
-    transparent 70%);
-  transform: translate(-50%, -50%);
-  animation: backdrop-orbit 15s cubic-bezier(.45, .15, .55, .85) -3s infinite;
+  inset: -18%;
+  content: '';
 }
 
-.swirl-backdrop span:nth-child(1) {
-  --swirl-color: var(--color-accord-3);
-  top: 30%;
-  left: 27%;
+.glass-atmosphere::before {
+  background:
+    radial-gradient(ellipse 42% 34% at 66% 28%, color-mix(in oklab, var(--color-accord-5) 86%, transparent), transparent),
+    radial-gradient(ellipse 43% 42% at 34% 66%, color-mix(in oklab, var(--color-action) 73%, transparent), transparent);
+  transform: rotate(-14deg);
 }
 
-.swirl-backdrop span:nth-child(2) {
-  --swirl-color: var(--color-accord-1);
-  top: 56%;
-  left: 73%;
-  animation-duration: 18.5s;
-  animation-delay: -10s;
+.glass-atmosphere::after {
+  background:
+    radial-gradient(ellipse 40% 36% at 68% 70%, color-mix(in oklab, var(--color-accord-4) 84%, transparent), transparent),
+    radial-gradient(ellipse 38% 38% at 32% 32%, color-mix(in oklab, var(--color-accent) 49%, transparent), transparent);
+  transform: rotate(17deg);
 }
 
-.swirl-backdrop span:nth-child(3) {
-  --swirl-color: var(--color-accent);
-  top: 72%;
-  left: 38%;
-  animation-duration: 21s;
-  animation-delay: -16s;
-  animation-direction: reverse;
+@media (prefers-reduced-motion: no-preference) {
+  /* Counter-rotate the two painted gradients without animating their stops. */
+  .glass-atmosphere::before { animation: glass-drift 28s ease-in-out infinite; }
+  .glass-atmosphere::after { animation: glass-drift 37s -14s ease-in-out infinite reverse; }
+  .glass-atmosphere.paused::before,
+  .glass-atmosphere.paused::after { animation-play-state: paused; }
 }
 
-.swirl-backdrop span:nth-child(n + 4) {
-  --swirl-x: clamp(60px, 13vw, 210px);
-  --swirl-y: clamp(65px, 17vh, 175px);
-  inline-size: max(48vw, 290px);
-  block-size: max(56vh, 270px);
-  opacity: .72;
+@keyframes glass-drift {
+  0%, 100% { transform: translate(-6%, -5%) rotate(-21deg) scale(1.05); }
+  25% { transform: translate(9%, -3%) rotate(4deg) scale(1.13); }
+  50% { transform: translate(6%, 9%) rotate(22deg) scale(1.03); }
+  75% { transform: translate(-10%, 4%) rotate(3deg) scale(1.14); }
 }
 
-.swirl-backdrop span:nth-child(4) {
-  --swirl-color: var(--color-accord-2);
-  top: 77%;
-  left: 73%;
-  animation-duration: 13s;
-  animation-delay: -8s;
+.app-shell main { display: flow-root; }
+
+.sidebar, .topbar, .profile-dialog, .select-options, .card-dropdown, .category-options,
+.note-suggestions, .parfumo-note-results, .background-task {
+  border: 1px solid var(--glass-line);
+  background: var(--glass-sheen), var(--glass-surface);
+  box-shadow: var(--glass-float);
 }
 
-.swirl-backdrop span:nth-child(5) {
-  --swirl-color: var(--color-accord-6);
-  top: 24%;
-  left: 56%;
-  animation-duration: 16.5s;
-  animation-delay: -13s;
-  animation-direction: reverse;
+.sidebar, .topbar { background-color: var(--glass-chrome); }
+
+.sidebar {
+  gap: 6px;
+  padding: 28px 13px var(--space-md);
+  border-radius: var(--radius-card);
 }
 
-@keyframes backdrop-orbit {
-  0%, 100% { transform: translate(calc(-50% + var(--swirl-x)), -50%) rotate(-24deg) scale(1.15, .86); }
-  25% { transform: translate(-50%, calc(-50% + var(--swirl-y))) rotate(6deg) scale(.96, 1.14); }
-  50% { transform: translate(calc(-50% - var(--swirl-x)), -50%) rotate(22deg) scale(1.12, .98); }
-  75% { transform: translate(-50%, calc(-50% - var(--swirl-y))) rotate(-5deg) scale(.97, 1.12); }
+.brand-mark {
+  gap: var(--space-xs);
+  padding: 0 4px var(--space-lg);
+  margin-bottom: var(--space-xs);
+  font-size: 1.45rem;
+  letter-spacing: -.04em;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .swirl-backdrop span { animation: none; }
+.brand-mark > span { min-width: 0; }
+.brand-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 7px;
+  border-radius: 13px;
+  background: var(--glass-stage);
+  box-shadow: var(--glass-polish);
 }
-
-.sidebar, .topbar, .profile-dialog, .select-options,
-.card-dropdown, .category-options, .note-suggestions, .parfumo-note-results,
-.background-task {
-  background-color: var(--glass-overlay);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
-}
-
-.sidebar, .topbar {
-  border: 1px solid color-mix(in oklab, var(--color-field-edge) 55%, transparent);
-  border-radius: 24px;
-}
+.brand-mark small { margin-top: 4px; letter-spacing: 0; }
+.nav-link { flex: none; gap: 10px; border-radius: var(--radius-pill); }
+.nav-link em { min-width: 24px; padding: 1px 5px; background: var(--glass-hover); text-align: center; }
+.nav-link-add { margin-top: var(--space-sm); }
+.nav-link-add + .nav-link { margin-top: var(--space-xs); }
+.nav-link-add:not(.active) { color: var(--color-accent); }
+.nav-link-add .nav-icon { color: inherit; }
+.sidebar-toggle { position: static; align-self: end; margin-top: auto; }
+.sidebar-collapsed .sidebar-toggle { align-self: center; }
 
 .topbar {
   position: sticky;
   z-index: 25;
-  top: var(--space-xs);
-  margin: var(--space-xs) var(--space-sm) 0;
+  top: var(--space-sm);
+  min-height: 56px;
+  max-width: calc(var(--workspace-width) - 2 * var(--workspace-inset));
+  margin: var(--space-sm) max(var(--workspace-inset), calc((100% - var(--workspace-width)) / 2 + var(--workspace-inset))) 0;
+  border-radius: var(--radius-card);
+}
+.topbar-inner { min-height: 56px; padding-inline: var(--space-md); }
+.local-badge { display: inline-flex; align-items: center; gap: 6px; }
+.local-badge::before { width: 6px; height: 6px; border-radius: 50%; background: var(--color-success); content: ''; }
+
+.page-content { padding: clamp(26px, 3.2vw, 48px) var(--workspace-inset) var(--space-3xl); }
+.heading { margin-bottom: var(--space-lg); }
+.heading h1, .detail-main h1 { font: 720 2.75rem/1.08 var(--font-display); letter-spacing: -.04em; }
+.heading p { line-height: 1.5; }
+.heading p, .detail-main h1 { overflow-wrap: anywhere; }
+
+.glass-panel, .settings-card, .empty-state, .note-card, .form-card, .fragrance-card {
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-card);
+  background: var(--glass-panel);
+  box-shadow: var(--glass-lift);
+}
+.form-card, .settings-card { padding: clamp(16px, 3vw, 32px); }
+.card-heading { margin-bottom: var(--space-lg); }
+.card-heading h2, .settings-card h2, .detail-section-title h2 { font-size: 1.375rem; }
+.empty-state h2 { font-size: 1.75rem; }
+.empty-art { background: var(--glass-stage); border-radius: 18px; }
+.empty-art > span { border-color: var(--glass-line); background: var(--glass-control-fill); box-shadow: var(--glass-float); }
+
+.primary-button, .shelf-lens, .glass-control, .back-button, .filter-button, .detail-edit,
+.parfumo-save-button, .parfumo-disconnect-button, .update-check, .pagination button, .sidebar-toggle,
+.drawer-close, .top-back, .mobile-menu, .dialog-close, .avatar, .palette-button, .choice-grid button,
+.note-toolbar-actions button, .note-entry > button, .new-note-form > button, .rename-note-form button[type='submit'],
+.nav-link.active, .layout-switch button.active, .shelf-filters button.active, .card-menu {
+  border: 1px solid var(--glass-line);
+  background-color: var(--glass-control-fill);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-button-shadow);
+  transition: background-color var(--dur-short) var(--ease-out), box-shadow var(--dur-micro) ease, transform var(--dur-micro) var(--ease-out);
 }
 
-@media (min-width: 70.001rem) {
+.primary-button, .back-button, .detail-edit, .parfumo-save-button, .parfumo-disconnect-button, .filter-button,
+.update-check, .sidebar-toggle, .top-back, .drawer-close, .mobile-menu, .dialog-close, .card-menu,
+.palette-button, .layout-switch, .layout-switch button { border-radius: var(--radius-pill); }
+
+.primary-button, .primary-button:hover:not(:disabled) {
+  padding-inline: 18px;
+  border-color: color-mix(in oklab, var(--color-action-ink) 25%, var(--color-action));
+  background-color: var(--color-action);
+  background-image: linear-gradient(155deg, #ffffff55, transparent 52%, #09002421);
+  color: var(--color-action-ink);
+}
+.primary-button:hover:not(:disabled) { background-color: var(--color-action-hover); }
+
+:is(.glass-control, .back-button, .filter-button, .detail-edit, .parfumo-save-button,
+.update-check, .pagination button, .sidebar-toggle, .drawer-close, .top-back, .mobile-menu, .dialog-close,
+.avatar, .palette-button, .choice-grid button, .note-toolbar-actions button, .note-entry > button,
+.new-note-form > button, .rename-note-form button[type='submit'], .shelf-lens, .card-menu):hover:not(:disabled) {
+  background-color: var(--color-paper-3);
+  color: var(--color-ink);
+}
+.parfumo-disconnect-button { background-color: var(--color-error-wash); color: var(--color-error); }
+:where(.primary-button, .back-button, .shelf-lens, .glass-control, .nav-link):active:not(:disabled) {
+  box-shadow: inset 0 2px 4px var(--glass-shade);
+  transform: scale(.983);
+}
+button:disabled { box-shadow: none; }
+
+.nav-link:not(.active):hover { background: var(--glass-hover); }
+.nav-link.active, .shelf-filters button.active, .layout-switch button.active,
+.palette-button.active, .choice-grid button.selected, .glass-control[aria-expanded='true'] {
+  border-color: color-mix(in oklab, var(--color-accent) 32%, var(--glass-line));
+  background-color: var(--glass-selection);
+  box-shadow: var(--glass-button-shadow);
+  color: var(--color-accent);
+}
+
+.search-box, .text-input, .field input:not([type='checkbox']):not([type='range']),
+.field textarea, .category-trigger, .note-entry input, .new-note-form input,
+.note-image-form input, .note-category-form input, .rename-note-form input, .profile-url-row input {
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-input);
+  background-color: var(--glass-field);
+  background-image: linear-gradient(180deg, color-mix(in oklab, var(--glass-shade) 42%, transparent), transparent 46%);
+  box-shadow: inset 0 -1px 0 var(--glass-rim);
+}
+.note-category-form input { width: 100%; padding: var(--space-xs) var(--space-sm); }
+.search-box { border-radius: var(--radius-pill); }
+.search-box:hover, .text-input:hover:not(:disabled), .field input:not([type='checkbox']):not([type='range']):hover,
+.field textarea:hover, .category-trigger:hover { background-color: var(--color-card); }
+
+.collection-controls { gap: var(--space-sm); }
+.collection-subbar {
+  padding: 6px;
+  border: 1px solid var(--glass-line);
+  border-radius: 18px;
+  background: var(--glass-panel);
+  box-shadow: var(--glass-polish);
+}
+.shelf-filters button { border-radius: var(--radius-pill); }
+.layout-switch { background: var(--glass-hover); border-color: transparent; }
+.layout-switch button { min-width: 42px; }
+
+.progress {
+  padding: 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: 18px;
+  background: var(--glass-panel);
+  box-shadow: var(--glass-polish);
+}
+.progress button { padding: 5px var(--space-sm); border-radius: var(--radius-pill); }
+.progress button:hover:not(:disabled) { background: var(--glass-hover); }
+.progress .step-number {
+  border: 1px solid var(--glass-line);
+  background: var(--glass-control-fill);
+  box-shadow: var(--glass-polish);
+}
+.progress button.current { background: var(--glass-selection); color: var(--color-accent); }
+.progress button.current .step-number { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-ink); box-shadow: var(--glass-polish); }
+.progress button.done .step-number { border-color: var(--color-success); }
+.choice-grid button, .radio-dot, .favourite-field input { border: 1px solid var(--color-field-edge); }
+.selected .radio-dot { border: 4px solid var(--color-accent); background: var(--color-card); }
+.favourite-field input:checked { border-color: var(--color-accent); box-shadow: var(--glass-button-shadow); }
+
+.rating-controls input[type='range']::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid var(--color-field-edge);
+  background: var(--glass-selection);
+}
+.rating-controls input[type='range']::-webkit-slider-thumb {
+  width: 24px; height: 24px; margin-top: -9px;
+  border: 1px solid var(--glass-line);
+  background: var(--glass-sheen), var(--color-accent);
+  box-shadow: var(--glass-button-shadow);
+}
+.rating-controls input[type='range']::-moz-range-track {
+  height: 6px;
+  border: 1px solid var(--color-field-edge);
+  background: var(--glass-selection);
+}
+.rating-controls input[type='range']::-moz-range-thumb {
+  border: 1px solid var(--glass-line);
+  background: var(--glass-sheen), var(--color-accent);
+  box-shadow: var(--glass-button-shadow);
+}
+.theme-toggle-track { border: 1px solid var(--color-field-edge); background: var(--glass-field); box-shadow: inset 0 1px 3px var(--glass-shade); }
+.theme-toggle-thumb { border: 1px solid var(--glass-line); background: var(--glass-sheen), var(--color-card); box-shadow: var(--glass-button-shadow); }
+.theme-toggle[aria-checked='true'] .theme-toggle-track { background: var(--color-accent); }
+.note-toolbar-actions button { padding-inline: var(--space-sm); }
+
+.detail-image { background: var(--glass-stage); }
+.accord-meter { box-shadow: inset 0 1px 2px var(--glass-shade); }
+.accord-fill { background-image: var(--glass-sheen); box-shadow: var(--glass-polish); }
+.detail-back { padding-inline: var(--space-sm); margin-bottom: var(--space-md); border-radius: var(--radius-pill); background: var(--glass-panel); text-decoration: none; }
+.detail-back:hover { background: var(--glass-hover); }
+.audience-pill, .note-chips button { border: 1px solid var(--glass-line); background: var(--glass-selection); }
+.profile-picture-preview { background: var(--glass-stage); box-shadow: var(--glass-polish); }
+.profile-dialog {
+  position: fixed;
+  width: min(calc(100% - 2 * var(--space-md)), 460px);
+  max-height: min(90dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2 * var(--space-md)));
+  margin: auto;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}
+.profile-dialog::backdrop { background: var(--color-overlay); }
+.profile-dialog h2 { padding-inline-end: 0; }
+.profile-dialog:has(.dialog-close) h2 { padding-inline-end: 42px; }
+.profile-dialog .profile-url-row .back-button { flex-shrink: 0; text-decoration: none; }
+.message { border: 1px solid color-mix(in oklab, var(--color-accent) 42%, var(--glass-line)); }
+.message.error { border-color: color-mix(in oklab, var(--color-error) 52%, var(--glass-line)); }
+.message.success { border-color: color-mix(in oklab, var(--color-success) 52%, var(--glass-line)); }
+.update-notice { margin: var(--space-sm) var(--workspace-inset) 0; border: 1px solid var(--glass-line); border-radius: var(--radius-input); }
+
+@media (width > 70rem) {
+  .app-shell { grid-template-columns: 244px minmax(0, 1fr); }
+  .app-shell.sidebar-collapsed { grid-template-columns: 79px minmax(0, 1fr); }
   .sidebar {
     top: var(--space-sm);
     height: calc(100dvh - 2 * var(--space-sm));
@@ -140,155 +330,112 @@
   }
 }
 
-.settings-card, .empty-state, .note-card, .form-card, .glass-panel {
-  background-color: var(--glass-card-fill);
-  background-image: var(--glass-card-sheen);
-  box-shadow: var(--glass-card-shadow);
+@media (max-width: 70rem) {
+  .sidebar, .sidebar-collapsed .sidebar {
+    top: 8px;
+    left: 8px;
+    height: calc(100dvh - 16px);
+    padding: 18px 14px var(--space-lg);
+    transform: translateX(calc(-100% - 8px));
+  }
+  .sidebar .drawer-close { margin-bottom: 0; }
+  html.native-mobile .topbar { top: calc(var(--safe-top) + 8px); }
+  html.native-mobile .sidebar,
+  html.native-mobile .sidebar-collapsed .sidebar {
+    top: calc(var(--safe-top) + 8px);
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px);
+    padding-top: 18px;
+  }
+  html.native-mobile .background-task { bottom: calc(var(--safe-bottom) + 8px); }
+  html:has(.mobile-sidebar-open) { overflow: hidden; }
+}
+@media (max-width: 42.5rem) {
+  :root { --workspace-inset: 14px; --radius-hero: 26px; }
+  .topbar { top: 8px; margin-top: 8px; }
+  .topbar-inner { padding-inline: var(--space-xs); }
+  .local-badge { display: none; }
+  .heading h1, .detail-main h1 { font-size: 2.125rem; }
+  .progress button { padding-inline: 3px; }
+  .progress button > span:last-child { line-height: 1.3; }
+}
+@media (max-width: 28rem) {
+  .collection-view { flex-wrap: wrap; white-space: normal; }
+  .top-back { display: grid; }
+  .top-back + .breadcrumb > :not([aria-current]) { display: none; }
 }
 
-.form-card {
-  border: 1px solid var(--color-rule);
-  padding-inline: clamp(var(--space-md), 3vw, var(--space-lg));
+@media (prefers-reduced-motion: reduce) {
+  .app-shell button { transition: none; }
+  .app-shell button:active:not(:disabled) { transform: none; }
 }
-
-.back-button, .filter-button, .detail-edit, .parfumo-save-button, .parfumo-disconnect-button,
-.update-check, .pagination button, .sidebar-toggle, .drawer-close, .top-back, .mobile-menu,
-.dialog-close, .avatar, .palette-button, .choice-grid button, .note-toolbar-actions button,
-.note-entry > button, .new-note-form > button, .rename-note-form button[type='submit'],
-.nav-link.active, .nav-link:hover, .shelf-filters button.active, .layout-switch button.active,
-.glass-control, .fragrance-grid .fragrance-card .card-menu {
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-edge), 0 4px 9px -3px var(--glass-depth);
-}
-
-.back-button, .filter-button, .detail-edit, .parfumo-save-button,
-.update-check, .pagination button, .sidebar-toggle, .drawer-close, .top-back, .mobile-menu,
-.dialog-close, .palette-button, .choice-grid button, .note-toolbar-actions button,
-.note-entry > button, .new-note-form > button, .rename-note-form button[type='submit'],
-.glass-control {
-  background-color: var(--glass-surface);
-}
-
-.glass-control:not(:disabled):is(:hover, [aria-expanded='true']),
-.palette-button:hover:not(.active),
-.choice-grid button:hover:not(.selected),
-.note-toolbar-actions button:hover:not(:disabled) {
-  background-color: var(--color-paper-3);
-}
-
-.palette-button.active, .choice-grid button.selected,
-.nav-link.active, .shelf-filters button.active, .layout-switch button.active {
-  background-color: var(--glass-selection);
-  border-color: var(--color-field-edge);
-}
-
-.primary-button, .primary-button:hover:not(:disabled) {
-  background-image: linear-gradient(158deg, #ffffff57, transparent 43%, #0003);
-  box-shadow: var(--glass-edge), 0 5px 12px -3px var(--glass-depth);
-}
-
-.primary-button:active:not(:disabled) { box-shadow: inset 0 2px 4px var(--glass-shade); }
-
-.search-box, .text-input, .field input:not([type='checkbox']):not([type='range']),
-.field textarea, .category-trigger, .note-entry input, .new-note-form input,
-.note-image-form input, .rename-note-form input, .profile-url-row input {
-  background-color: var(--glass-field);
-  background-image: linear-gradient(to bottom, var(--glass-depth), transparent 45%);
-  box-shadow: inset 0 -1px 0 var(--glass-rim);
-}
-
-.theme-toggle-thumb {
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-edge), 0 2px 4px var(--glass-depth);
-}
-
-button:disabled { box-shadow: none; }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
-    --glass-surface: color-mix(in oklab, var(--color-card) 70%, transparent);
-    --glass-card-fill: color-mix(in oklab, var(--color-card) 46%, transparent);
-    --glass-perfume: color-mix(in oklab, var(--color-perfume-paper) 42%, transparent);
-    --glass-overlay: color-mix(in oklab, var(--color-card) 58%, transparent);
-    --glass-field: color-mix(in oklab, var(--color-card) 58%, transparent);
-    --glass-selection: color-mix(in oklab, var(--color-accent-wash) 75%, transparent);
+    --glass-control-fill: color-mix(in oklab, var(--color-card) 38%, transparent);
+    --glass-chrome: color-mix(in oklab, var(--color-card) 55%, transparent);
+    --glass-surface: color-mix(in oklab, var(--color-card) 82%, transparent);
+    --glass-panel: color-mix(in oklab, var(--color-card) 72%, transparent);
+    --glass-field: color-mix(in oklab, var(--color-paper) 82%, transparent);
+    --glass-selection: color-mix(in oklab, var(--color-accent-wash) 84%, transparent);
   }
 
-  .sidebar, .topbar, .profile-dialog, .select-options:popover-open, .card-dropdown,
-  .category-options, .note-suggestions, .parfumo-note-results {
-    -webkit-backdrop-filter: blur(6px) saturate(135%);
-    backdrop-filter: blur(6px) saturate(135%);
+  .sidebar, .topbar, .profile-dialog, .select-options:popover-open, .card-dropdown, .category-options,
+  .note-suggestions, .parfumo-note-results, .background-task, .shelf-lens {
+    -webkit-backdrop-filter: blur(20px) saturate(145%);
+    backdrop-filter: blur(20px) saturate(145%);
   }
 
-  .settings-card, .empty-state, .note-card, .fragrance-card, .glass-panel {
-    -webkit-backdrop-filter: blur(3px) saturate(135%);
-    backdrop-filter: blur(3px) saturate(135%);
-  }
-  .detail-image {
-    background-color: color-mix(in oklab, var(--color-card) 10%, transparent);
-  }
-  .profile-dialog, .select-options, .card-dropdown, .category-options,
-  .note-suggestions, .parfumo-note-results {
-    background-color: color-mix(in oklab, var(--color-card) 86%, transparent);
+  .shelf-lens {
+    background-color: color-mix(in oklab, var(--color-card) 58%, transparent);
+    -webkit-backdrop-filter: blur(7px) saturate(145%);
+    backdrop-filter: blur(7px) saturate(145%);
   }
 
-  @supports (backdrop-filter: url("#glass-lens")) {
-    [data-glass-lens]:not(:is(.nav-link, .shelf-filters button, .layout-switch button)),
-    [data-glass-lens]:is(.nav-link, .shelf-filters button, .layout-switch button):is(:hover, .active) {
-      backdrop-filter: var(--glass-lens) blur(1.5px) saturate(145%);
-    }
-    .primary-button[data-glass-lens] {
-      background-color: color-mix(in oklab, var(--color-action) 86%, transparent);
-    }
-    .primary-button[data-glass-lens]:hover:not(:disabled) {
-      background-color: color-mix(in oklab, var(--color-action-hover) 88%, transparent);
-    }
-    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-      button[data-glass-lens]:hover:not(:disabled) {
-        background-image:
-          radial-gradient(ellipse 75px 34px at var(--glass-light-x, 30%) var(--glass-light-y, 0%), var(--glass-highlight), transparent),
-          var(--glass-sheen);
-      }
-      .primary-button[data-glass-lens]:hover:not(:disabled) {
-        background-image: radial-gradient(ellipse 75px 34px at var(--glass-light-x, 30%) var(--glass-light-y, 0%), #ffffff55, transparent),
-          linear-gradient(158deg, #ffffff32, transparent 43%, #0003);
-      }
+  .shelf-lens[data-glass-lens] {
+    backdrop-filter: var(--glass-lens) blur(2px) saturate(150%);
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .shelf-lens:hover, .primary-button:hover:not(:disabled) {
+      background-image:
+        radial-gradient(ellipse 115px 58px at var(--glass-light-x, 40%) var(--glass-light-y, 0%), var(--glass-highlight), transparent),
+        var(--glass-sheen);
     }
   }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .app-shell { background: var(--color-paper); }
-  .swirl-backdrop { display: none; }
   :root {
+    --glass-control-fill: var(--color-card);
+    --glass-chrome: var(--color-card);
     --glass-surface: var(--color-card);
-    --glass-card-fill: var(--color-card);
-    --glass-perfume: var(--color-perfume-paper);
-    --glass-overlay: var(--color-card);
-    --glass-field: var(--color-card);
+    --glass-panel: var(--color-card);
+    --glass-field: var(--color-paper);
     --glass-selection: var(--color-accent-wash);
-    --glass-highlight: transparent;
-    --glass-rim: transparent;
-    --glass-shade: transparent;
-    --glass-depth: transparent;
+    --glass-hover: var(--color-paper-3);
+    --glass-line: var(--color-rule);
+    --glass-hero: var(--color-paper-2);
+    --glass-stage: var(--color-paper-2);
+    --glass-sheen: none;
+    --glass-polish: none;
+    --glass-button-shadow: none;
   }
-  .primary-button, .primary-button:hover:not(:disabled) { background-image: none; }
-  [data-glass-lens] { backdrop-filter: none !important; }
-  .sidebar, .topbar, .profile-dialog, .select-options:popover-open, .card-dropdown,
-  .category-options, .note-suggestions, .parfumo-note-results, .settings-card,
-  .empty-state, .note-card, .fragrance-card, .glass-panel {
+  .app-shell { background: var(--color-paper); }
+  .glass-atmosphere { display: none; }
+  .sidebar, .topbar, .profile-dialog, .select-options:popover-open, .card-dropdown, .category-options,
+  .note-suggestions, .parfumo-note-results, .background-task, .shelf-lens, .shelf-lens[data-glass-lens] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .detail-image { background-color: var(--color-card); }
+  .shelf-lens { background: var(--glass-control-fill); }
+  .primary-button, .primary-button:hover:not(:disabled) { background-image: none; }
 }
 
 @media (forced-colors: active) {
-  .nav-link.active, .shelf-filters button.active, .layout-switch button.active {
-    border-color: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-    background: Highlight;
+  .nav-link.active, .shelf-filters button.active, .layout-switch button.active,
+  .progress button.current, .palette-button.active, .choice-grid button.selected {
+    outline: 1px solid Highlight;
   }
-  .nav-link.active .nav-icon { color: inherit; }
+  .favourite-field input { appearance: auto; }
+  .favourite-field input::before { content: none; }
 }

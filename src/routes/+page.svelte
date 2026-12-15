@@ -18,16 +18,20 @@
   import EditorScreen from '$lib/screens/EditorScreen.svelte';
   import NotesScreen from '$lib/screens/NotesScreen.svelte';
   import SettingsScreen from '$lib/screens/SettingsScreen.svelte';
-  import { mountSakuga } from '$lib/sakuga';
   import { mountLiquidGlass } from '$lib/liquidGlass';
   import './redesign.css';
   import './sakuga.css';
   import './perfume-cards.css';
   import './liquid-glass.css';
 
-  onMount(() => mountSakuga(document));
   let glassDefinitions: SVGDefsElement;
+  let backgroundPaused = $state(false);
   onMount(() => mountLiquidGlass(glassDefinitions));
+  onMount(syncBackgroundVisibility);
+
+  function syncBackgroundVisibility() {
+    backgroundPaused = document.hidden;
+  }
 
   onMount(installButtonSounds);
 
@@ -42,10 +46,12 @@
   let entries = $state<Fragrance[]>([]);
   let editorVersion = $state(0);
   let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'detail' | 'settings'>('dashboard');
-  let dashboardLoading = $state(true);
+  let collectionLoading = $state(true);
+  let collectionError = $state('');
   let detailFromDashboard = $state(false);
   let brandsMode = $state(false);
   let activeShelf = $state<'Collection' | 'Wishlist' | 'Empties'>('Collection');
+  let collectionFilter = $state<Fragrance['shelf'] | null>(null);
   // Capture the outgoing list before Svelte replaces its DOM, then restore
   // after the destination (including its pagination) has rendered.
   const listScrollPositions = new Map<string, number>();
@@ -72,6 +78,42 @@
   let profilePictureUrl = $state('');
   let profileDialogOpen = $state(false);
   let mobileSidebarOpen = $state(false);
+  let mobileMenuButton: HTMLButtonElement;
+  let drawerCloseButton: HTMLButtonElement;
+  let lastNavigationButton: HTMLButtonElement;
+
+  async function openNavigation() {
+    mobileSidebarOpen = true;
+    await tick();
+    if (mobileSidebarOpen) drawerCloseButton.focus();
+  }
+
+  async function closeNavigation() {
+    if (!mobileSidebarOpen) return;
+    mobileSidebarOpen = false;
+    await tick();
+    if (!mobileSidebarOpen) mobileMenuButton.focus({ preventScroll: true });
+  }
+
+  function handleNavigationKeys(event: KeyboardEvent) {
+    if (!mobileSidebarOpen || event.defaultPrevented) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      void closeNavigation();
+    } else if (event.key === 'Tab') {
+      const edge = event.shiftKey ? drawerCloseButton : lastNavigationButton;
+      if (document.activeElement !== edge) return;
+      event.preventDefault();
+      (event.shiftKey ? lastNavigationButton : drawerCloseButton).focus();
+    }
+  }
+
+  onMount(() => {
+    const desktop = matchMedia('(width > 70rem)');
+    const closeOnDesktop = () => { if (desktop.matches) mobileSidebarOpen = false; };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  });
   let selectedId = $state<number | null>(null);
   let fragranceAccords = $state<AccordBar[]>([]);
   let fragranceAccordsLoading = $state(false);
@@ -193,21 +235,25 @@
     return () => clearTimeout(timer);
   });
 
+  async function loadCollection() {
+    collectionLoading = true;
+    collectionError = '';
+    try { entries = await backend.listFragrances(); }
+    catch (cause) { collectionError = String(cause) || 'Could not load your fragrances.'; }
+    finally { collectionLoading = false; }
+  }
+
   onMount(async () => {
     profileName = localStorage.getItem('scentkeep.profile.name') || 'Scentkeeper';
     profilePicture = localStorage.getItem('scentkeep.profile.picture') || '';
 
     let refreshedNoteImagesLoaded = false;
-    const collectionRequest = Promise.allSettled([backend.listFragrances(), backend.listNoteImages()]).then(([fragrancesResult, noteImagesResult]) => {
-      if (fragrancesResult.status === 'fulfilled') entries = fragrancesResult.value;
-      else error = String(fragrancesResult.reason);
-      if (noteImagesResult.status === 'fulfilled') {
-        if (!refreshedNoteImagesLoaded) noteImages = noteImagesResult.value;
-      } else error = String(noteImagesResult.reason);
-      dashboardLoading = false;
-    });
+    const collectionRequest = loadCollection();
+    const noteImagesRequest = backend.listNoteImages().then((images) => {
+      if (!refreshedNoteImagesLoaded) noteImages = images;
+    }).catch((cause) => error = String(cause));
     if (!isTauri()) {
-      await collectionRequest;
+      await Promise.all([collectionRequest, noteImagesRequest]);
       return;
     }
 
@@ -241,7 +287,7 @@
       } catch { /* Metadata can be retried the next time Parfumo is connected. */ }
     }).catch((cause) => error = `Could not load Parfumo connection: ${String(cause)}`);
 
-    await Promise.allSettled([collectionRequest, backupSettingsRequest, updateSupportRequest, parfumoRequest]);
+    await Promise.allSettled([collectionRequest, noteImagesRequest, backupSettingsRequest, updateSupportRequest, parfumoRequest]);
     void checkForUpdates(true);
   });
 
@@ -327,58 +373,11 @@
       ? [...noteImages, updated]
       : noteImages.map((note, noteIndex) => noteIndex === index ? updated : note);
   }
-  function noteNamesFor(item?: Fragrance) {
-    const names = new Map<string, string>();
-    if (!item) return names;
-    for (const name of [...item.topNotes, ...item.heartNotes, ...item.baseNotes]) {
-      const trimmed = name.trim();
-      if (trimmed) names.set(trimmed.toLocaleLowerCase(), trimmed);
-    }
-    return names;
-  }
-  function updateFragranceLocally(previous: Fragrance | undefined, updated: Fragrance | undefined) {
-    if (updated) {
-      const index = entries.findIndex((item) => item.id === updated.id);
-      entries = index < 0
-        ? [updated, ...entries]
-        : entries.map((item, itemIndex) => itemIndex === index ? updated : item);
-    } else if (previous?.id !== undefined) {
-      entries = entries.filter((item) => item.id !== previous.id);
-    }
-
-    const before = noteNamesFor(previous);
-    const after = noteNamesFor(updated);
-    const deltas = new Map<string, number>();
-    for (const key of before.keys()) if (!after.has(key)) deltas.set(key, -1);
-    for (const key of after.keys()) if (!before.has(key)) deltas.set(key, 1);
-    if (!deltas.size) return;
-
-    const existing = new Set(noteImages.map((note) => note.name.toLocaleLowerCase()));
-    noteImages = noteImages.map((note) => {
-      const delta = deltas.get(note.name.toLocaleLowerCase());
-      return delta ? { ...note, usageCount: Math.max(0, note.usageCount + delta) } : note;
-    });
-    for (const [key, delta] of deltas) {
-      if (delta > 0 && !existing.has(key)) {
-        noteImages = [...noteImages, { name: after.get(key)!, imageUrl: '', parfumoUrl: '', categories: [], usageCount: delta }];
-      }
-    }
-  }
-  function rewriteNoteInFragrances(oldName: string, newName?: string) {
-    const key = oldName.toLocaleLowerCase();
-    const rewriteLayer = (layer: string[]) => newName
-      ? layer.map((note) => note.toLocaleLowerCase() === key ? newName : note)
-      : layer.filter((note) => note.toLocaleLowerCase() !== key);
-    entries = entries.map((item) => {
-      const isAffected = [...item.topNotes, ...item.heartNotes, ...item.baseNotes]
-        .some((note) => note.toLocaleLowerCase() === key);
-      return isAffected ? {
-        ...item,
-        topNotes: rewriteLayer(item.topNotes),
-        heartNotes: rewriteLayer(item.heartNotes),
-        baseNotes: rewriteLayer(item.baseNotes)
-      } : item;
-    });
+  function updateFragranceLocally(updated: Fragrance) {
+    const index = entries.findIndex((item) => item.id === updated.id);
+    entries = index < 0
+      ? [updated, ...entries]
+      : entries.map((item, itemIndex) => itemIndex === index ? updated : item);
   }
   function normalizedFragrance(item: Fragrance, id: number) {
     const normalizeNotes = (notes: string[]) => notes.map((note) => note.trim()).filter(Boolean);
@@ -534,7 +533,7 @@
     try {
       const renamed = await backend.renameNote(oldName, editedNoteName);
       replaceNoteLocally(renamed, oldName);
-      rewriteNoteInFragrances(oldName, renamed.name);
+      entries = await backend.listFragrances();
       success = `${oldName} renamed to ${renamed.name}.`;
       editingNote = ''; editedNoteName = '';
     } catch (e) { error = String(e); }
@@ -545,7 +544,7 @@
     try {
       await backend.deleteNote(name);
       noteImages = noteImages.filter((note) => note.name.toLocaleLowerCase() !== name.toLocaleLowerCase());
-      rewriteNoteInFragrances(name);
+      entries = await backend.listFragrances();
       success = `${name} deleted from your notes and fragrances.`;
     } catch (e) { error = String(e); }
   }
@@ -560,7 +559,8 @@
     return thumbnail.toString();
   }
   async function setNoteImage(note: string) {
-    const imageUrl = (noteImageDrafts[note] ?? '').trim();
+    if (savingNoteImage) return;
+    const imageUrl = noteImageDrafts[note] ?? '';
     error = ''; success = '';
     savingNoteImage = note;
     try {
@@ -572,20 +572,22 @@
     finally { savingNoteImage = ''; }
   }
   async function removeNoteImage(note: string) {
+    if (savingNoteImage) return;
     error = ''; success = '';
+    savingNoteImage = note;
     try {
       const updated = await backend.removeNoteImage(note);
       replaceNoteLocally(updated);
       success = `Image removed from ${note}.`;
     } catch (e) { error = String(e); }
+    finally { savingNoteImage = ''; }
   }
   async function saveNoteCategories(note: string) {
     error = ''; success = '';
     try {
-      const categories = noteCategoryDraft.split(',').map((category) => category.trim()).filter(Boolean);
-      const updated = await backend.setNoteCategories(note, categories);
+      const updated = await backend.setNoteCategories(note, noteCategoryDraft);
       replaceNoteLocally(updated);
-      editingNoteCategories = '';
+      if (editingNoteCategories === note) editingNoteCategories = '';
       success = `Categories saved for ${note}.`;
     } catch (e) { error = String(e); }
   }
@@ -599,10 +601,18 @@
     } catch (e) { error = String(e); }
     finally { refreshingNoteMetadata = false; }
   }
-  function showShelf(shelf: 'Collection' | 'Wishlist' | 'Empties') { brandsMode = false; activeShelf = shelf; view = 'library'; error = ''; success = ''; mobileSidebarOpen = false; accordRequestVersion += 1; fragranceAccordsLoading = false; }
-  function showDashboard() { view = 'dashboard'; brandsMode = false; mobileSidebarOpen = false; error = ''; success = ''; }
-  function backFromDetail() { if (detailFromDashboard) showDashboard(); else if (brandsMode) view = 'library'; else showShelf(activeShelf); }
-  function showSettings() { view = 'settings'; error = ''; success = ''; mobileSidebarOpen = false; }
+  function showShelf(shelf: Fragrance['shelf'], filter: Fragrance['shelf'] | null = null) {
+    brandsMode = false; activeShelf = shelf; collectionFilter = filter; view = 'library'; error = ''; success = '';
+    accordRequestVersion += 1; fragranceAccordsLoading = false; void closeNavigation();
+  }
+  function showDashboard() { view = 'dashboard'; brandsMode = false; error = ''; success = ''; void closeNavigation(); }
+  function backFromDetail() {
+    if (detailFromDashboard) showDashboard();
+    else view = 'library';
+  }
+  function showBrands() { brandsMode = true; collectionFilter = null; view = 'library'; error = ''; success = ''; void closeNavigation(); }
+  function showNotes() { view = 'notes'; error = ''; success = ''; void closeNavigation(); }
+  function showSettings() { view = 'settings'; error = ''; success = ''; void closeNavigation(); }
   async function openParfumoLogin() {
     parfumoBusy = true; error = ''; success = '';
     try { await backend.openParfumoLogin(); parfumoLoginOpen = true; }
@@ -643,7 +653,7 @@
     fragrance = { ...blank(), shelf: activeShelf };
     importedFragranceNotes = [];
     editorVersion += 1;
-    mobileSidebarOpen = false;
+    void closeNavigation();
     view = 'form'; error = ''; success = '';
   }
   async function loadFragranceAccords(fragranceId: number) {
@@ -671,14 +681,14 @@
     fragrance = { ...item, ratings: { ...blank().ratings, ...item.ratings }, topNotes: [...item.topNotes], heartNotes: [...item.heartNotes], baseNotes: [...item.baseNotes] };
     importedFragranceNotes = [];
     editorVersion += 1;
-    view = 'form'; error = ''; success = ''; mobileSidebarOpen = false;
+    view = 'form'; error = ''; success = '';
   }
   async function changeFragrancePicture(item: Fragrance, imageUrl: string) {
     const current = entries.find((entry) => entry.id === item.id);
     if (!current) throw new Error('This fragrance is no longer in your collection.');
     const updated = { ...current, imageUrl };
     await backend.updateFragrance(updated);
-    updateFragranceLocally(current, updated);
+    updateFragranceLocally(updated);
     error = '';
     success = `Picture updated for ${current.name}.`;
   }
@@ -687,8 +697,10 @@
     error = ''; success = '';
     try {
       await backend.deleteFragrance(item.id);
-      updateFragranceLocally(item, undefined);
+      entries = entries.filter((entry) => entry.id !== item.id);
       success = `${item.name} was deleted.`;
+      try { noteImages = await backend.listNoteImages(); }
+      catch (cause) { error = `Fragrance deleted. Could not reload the Notes library: ${String(cause)}`; }
     } catch (e) { error = String(e); }
   }
   async function save() {
@@ -701,11 +713,10 @@
     try {
       fragrance.bottleRating = overallRating(fragrance.ratings) ?? fragrance.bottleRating;
       const wasEditing = fragrance.id !== undefined;
-      const previous = wasEditing ? entries.find((item) => item.id === fragrance.id) : undefined;
       const id = fragrance.id === undefined
         ? await backend.saveFragrance(fragrance, importedFragranceNotes)
         : (await backend.updateFragrance(fragrance, importedFragranceNotes), fragrance.id);
-      updateFragranceLocally(previous, normalizedFragrance(fragrance, id));
+      updateFragranceLocally(normalizedFragrance(fragrance, id));
       const savedShelf = fragrance.shelf; fragrance = blank(); activeShelf = savedShelf;
       view = 'library'; success = wasEditing ? 'Fragrance updated.' : 'Fragrance saved to your collection.';
       importedFragranceNotes = [];
@@ -721,16 +732,15 @@
   <meta name="description" content="A personal fragrance catalogue" />
 </svelte:head>
 
-<svelte:window onkeydown={(event) => { if (event.key === 'Escape') mobileSidebarOpen = false; }} />
+<svelte:window onkeydown={handleNavigationKeys} />
+<svelte:document onvisibilitychange={syncBackgroundVisibility} />
 
 <svg class="glass-filter-definitions" width="0" height="0" aria-hidden="true">
   <defs bind:this={glassDefinitions}></defs>
 </svg>
 
 <div class="app-shell" class:sidebar-collapsed={sidebarCollapsed} class:mobile-sidebar-open={mobileSidebarOpen}>
-  <div class="swirl-backdrop" aria-hidden="true">
-    <span></span><span></span><span></span><span></span><span></span>
-  </div>
+  <div class="glass-atmosphere" class:paused={backgroundPaused} aria-hidden="true"></div>
   {#if showBackupProgress}
     <div class="background-task" role="status"><span class="save-spinner" aria-hidden="true"></span>Backing up in the background…</div>
   {:else if backupStatus.state === 'error'}
@@ -739,29 +749,40 @@
     <div class="background-task" role="status"><span class="save-spinner" aria-hidden="true"></span>{visibleBackendTask}</div>
   {/if}
   {#if mobileSidebarOpen}
-    <button class="navigation-scrim" type="button" aria-label="Close navigation" onclick={() => mobileSidebarOpen = false}></button>
+    <button class="navigation-scrim" type="button" aria-label="Close navigation" tabindex="-1" onclick={closeNavigation}></button>
   {/if}
-  <aside class="sidebar" aria-label="Main navigation">
-    <button class="drawer-close" type="button" aria-label="Close navigation" onclick={() => mobileSidebarOpen = false}><NavIcon name="back" /></button>
-    <button class="sidebar-toggle" type="button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onclick={() => sidebarCollapsed = !sidebarCollapsed}><NavIcon name={sidebarCollapsed ? 'forward' : 'back'} /></button>
+  <aside id="main-navigation" class="sidebar" role={mobileSidebarOpen ? "dialog" : undefined} aria-modal={mobileSidebarOpen || undefined} aria-label="Main navigation">
+    <button class="drawer-close" type="button" aria-label="Close navigation" bind:this={drawerCloseButton} onclick={closeNavigation}><NavIcon name="back" /></button>
     <div class="brand-mark"><img class="brand-icon" src="/aroma.svg" alt="" /><span>Scentkeep<small>The fragrance journal</small></span></div>
     <button title="Dashboard" aria-current={view === 'dashboard' ? 'page' : undefined} class:active={view === 'dashboard'} class="nav-link" onclick={showDashboard}><span class="nav-icon"><NavIcon name="grid" size={18} /></span><span class="nav-text">Dashboard</span></button>
     {#each ['Collection', 'Wishlist', 'Empties'] as shelf}
-      <button title={shelf} aria-current={view === 'library' && !brandsMode && activeShelf === shelf ? 'page' : undefined} class:active={view === 'library' && !brandsMode && activeShelf === shelf} class="nav-link" onclick={() => showShelf(shelf as typeof activeShelf)}><span class="nav-icon"><NavIcon name={shelf === 'Wishlist' ? 'wishlist' : shelf === 'Collection' ? 'collection' : 'empties'} size={18} /></span><span class="nav-text">{shelf}</span><em>{entries.filter((item) => item.shelf === shelf).length}</em></button>
+      <button title={shelf} aria-current={view === 'library' && !brandsMode && activeShelf === shelf ? 'page' : undefined} class:active={view === 'library' && !brandsMode && activeShelf === shelf} class="nav-link" onclick={() => showShelf(shelf as typeof activeShelf)}><span class="nav-icon"><NavIcon name={shelf === 'Wishlist' ? 'wishlist' : shelf === 'Collection' ? 'collection' : 'empties'} size={18} /></span><span class="nav-text">{shelf}</span>{#if !collectionLoading && !collectionError}<em>{entries.filter((item) => item.shelf === shelf).length}</em>{/if}</button>
     {/each}
-    <button title="Brands" aria-current={view === 'library' && brandsMode ? 'page' : undefined} class:active={view === 'library' && brandsMode} class="nav-link" onclick={() => { brandsMode = true; view = 'library'; error = ''; success = ''; mobileSidebarOpen = false; }}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Brands</span></button>
-    <button title="Add fragrance" class:active={view === 'form'} class="nav-link nav-link-add" onclick={startNew}><span class="nav-icon"><NavIcon name="add" size={18} /></span><span class="nav-text">Add fragrance</span></button>
-    <button title="Perfume notes" class:active={view === 'notes'} class="nav-link" onclick={() => { view = 'notes'; error = ''; success = ''; mobileSidebarOpen = false; }}><span class="nav-icon"><NavIcon name="notes" size={18} /></span><span class="nav-text">Perfume notes</span><em>{allNotes.length}</em></button>
-    <button title="Settings" class:active={view === 'settings'} class="nav-link" onclick={showSettings}><span class="nav-icon"><NavIcon name="settings" size={18} /></span><span class="nav-text">Settings</span></button>
+    <button title="Brands" aria-current={view === 'library' && brandsMode ? 'page' : undefined} class:active={view === 'library' && brandsMode} class="nav-link" onclick={showBrands}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Brands</span></button>
+    <button title="Perfume notes" aria-current={view === 'notes' ? 'page' : undefined} class:active={view === 'notes'} class="nav-link" onclick={showNotes}><span class="nav-icon"><NavIcon name="notes" size={18} /></span><span class="nav-text">Perfume notes</span><em>{allNotes.length}</em></button>
+    <button title="Add fragrance" aria-current={view === 'form' && fragrance.id === undefined ? 'page' : undefined} class:active={view === 'form' && fragrance.id === undefined} class="nav-link nav-link-add" onclick={startNew}><span class="nav-icon"><NavIcon name="add" size={18} /></span><span class="nav-text">Add fragrance</span></button>
+    <button title="Settings" aria-current={view === 'settings' ? 'page' : undefined} class:active={view === 'settings'} class="nav-link" bind:this={lastNavigationButton} onclick={showSettings}><span class="nav-icon"><NavIcon name="settings" size={18} /></span><span class="nav-text">Settings</span></button>
+    <button class="sidebar-toggle" type="button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onclick={() => sidebarCollapsed = !sidebarCollapsed}><NavIcon name={sidebarCollapsed ? 'forward' : 'back'} /></button>
   </aside>
 
-  <main>
-    <header class="topbar"><div class="topbar-inner"><button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-expanded={mobileSidebarOpen} onclick={() => mobileSidebarOpen = !mobileSidebarOpen}><NavIcon name="menu" /></button>{#if view !== 'library' && view !== 'dashboard'}<button class="top-back" type="button" aria-label={view === 'detail' ? (detailFromDashboard ? "Back to dashboard" : brandsMode ? "Back to brands" : "Back to collection") : "Back to dashboard"} onclick={() => view === 'detail' ? backFromDetail() : showDashboard()}><NavIcon name="back" /></button>{/if}<nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' && detailFromDashboard ? 'Dashboard' : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav><div class="top-actions"><button class="update-check" aria-label={checkingUpdate ? 'Checking for updates' : 'Check for updates'} title={checkingUpdate ? 'Checking for updates' : 'Check for updates'} onclick={() => checkForUpdates()} disabled={!updateSupportReady || checkingUpdate || installingUpdate}><NavIcon name="refresh" size={18} />{checkingUpdate ? 'Checking…' : 'Check for updates'}</button><span class="local-badge" title="Saved locally"><span class="local-text">Saved locally</span></span><button class="avatar profile-avatar" type="button" aria-label="Edit profile" title="Edit profile" onclick={editProfile}>{#if profilePicture}<img src={profilePicture} alt="" />{:else}{profileName.trim().charAt(0).toUpperCase() || 'S'}{/if}</button></div></div></header>
+  <main inert={mobileSidebarOpen}>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-controls="main-navigation" aria-expanded={mobileSidebarOpen} bind:this={mobileMenuButton} onclick={openNavigation}><NavIcon name="menu" /></button>
+        {#if view !== 'library' && view !== 'dashboard'}<button class="top-back" type="button" aria-label={view === 'detail' ? (detailFromDashboard ? "Back to dashboard" : brandsMode ? "Back to brands" : `Back to ${activeShelf.toLowerCase()}`) : "Back to dashboard"} onclick={() => view === 'detail' ? backFromDetail() : showDashboard()}><NavIcon name="back" /></button>{/if}
+        <nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' && detailFromDashboard ? 'Dashboard' : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav>
+        <div class="top-actions">
+          <button class="update-check" aria-label={checkingUpdate ? 'Checking for updates' : 'Check for updates'} title={checkingUpdate ? 'Checking for updates' : 'Check for updates'} onclick={() => checkForUpdates()} disabled={!updateSupportReady || checkingUpdate || installingUpdate}><NavIcon name="refresh" size={18} />{checkingUpdate ? 'Checking…' : 'Check for updates'}</button>
+          <span class="local-badge" title="Saved locally"><span class="local-text">Saved locally</span></span>
+          <button class="avatar profile-avatar" type="button" aria-label="Edit profile" title="Edit profile" onclick={editProfile}>{#if profilePicture}<img src={profilePicture} alt="" />{:else}{profileName.trim().charAt(0).toUpperCase() || 'S'}{/if}</button>
+        </div>
+      </div>
+    </header>
     {#if updateMessage}
       <div class="update-notice" role="status"><span>{updateMessage}</span>{#if availableUpdate && !installingUpdate}{#if canInstallUpdate}<button onclick={installUpdate}>Update and restart</button>{:else}<button onclick={() => openUrl('https://github.com/reaperhound/scentkeep/releases/latest')}>Open release page</button>{/if}{/if}</div>
     {/if}
     {#if view === 'dashboard'}
-      <DashboardScreen {entries} noteCount={allNotes.length} loading={dashboardLoading} {error} onAdd={() => { activeShelf = 'Collection'; startNew(); }} onShelf={showShelf} onOpen={openDetail} onBrands={() => { brandsMode = true; view = 'library'; }} onNotes={() => { view = 'notes'; }} onSettings={showSettings} />
+      <DashboardScreen {entries} noteCount={allNotes.length} loading={collectionLoading} {collectionError} {error} onRetry={loadCollection} onAdd={() => { activeShelf = 'Collection'; startNew(); }} onShelf={showShelf} onOpen={openDetail} onBrands={showBrands} onNotes={showNotes} onSettings={showSettings} />
     {:else if view === 'form'}
       {#key editorVersion}<EditorScreen bind:fragrance bind:importedNotes={importedFragranceNotes} {entries} noteNames={allNotes} {parfumoStatus} {error} {saving} onSave={save} />{/key}
     {:else if view === 'detail' && selectedFragrance}
@@ -793,7 +814,7 @@
     {/if}
     <div hidden={view !== 'library'}>
       <CollectionScreen
-        {entries} {activeShelf} {brandsMode} {success} {error} {csvReport} {csvBusy} {webdavBackup} {webdavSyncing}
+        {entries} {activeShelf} {brandsMode} bind:filterShelf={collectionFilter} {collectionLoading} {collectionError} onRetry={loadCollection} {success} {error} {csvReport} {csvBusy} {webdavBackup} {webdavSyncing}
         onSync={syncFromWebdav} onImport={(event) => importCsv(event, 'fragrances')} onExport={() => exportCsv('fragrances')}
         onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePicture={changeFragrancePicture}
       />

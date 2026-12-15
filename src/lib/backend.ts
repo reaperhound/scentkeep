@@ -62,6 +62,7 @@ export type Fragrance = {
 };
 
 export type NoteImage = { name: string; imageUrl: string; parfumoUrl: string; categories: string[]; usageCount: number };
+export type CategorySuggestion = { label: string; draft: string; caret: number };
 export type AccordBar = { key: string; label: string; score: number; relativeStrength: number; contributingNotes: string[] };
 export type ParfumoNote = { name: string; imageUrl: string; parfumoUrl: string; categories?: string[] };
 export type ParfumoFragranceResult = { name: string; url: string; imageUrl: string };
@@ -89,7 +90,9 @@ export const backend = {
   deleteNote: (name: string) => invoke<void>('delete_note', { name }),
   setNoteImage: (name: string, imageUrl: string) => invoke<NoteImage>('set_note_image', { name, imageUrl }),
   removeNoteImage: (name: string) => invoke<NoteImage>('remove_note_image', { name }),
-  setNoteCategories: (name: string, categories: string[]) => invoke<NoteImage>('set_note_categories', { name, categories }),
+  setNoteCategories: (name: string, draft: string) => invoke<NoteImage>('set_note_categories', { name, draft }),
+  suggestNoteCategories: (name: string, draft: string, caret: number) =>
+    tauriInvoke<CategorySuggestion[]>('suggest_note_categories', { name, draft, caret }),
   getBackupFolder: () => invoke<string | null>('get_backup_folder'),
   setBackupFolder: (folder: string) => invoke<void>('set_backup_folder', { folder }),
   getWebdavBackup: () => invoke<WebdavBackup | null>('get_webdav_backup'),

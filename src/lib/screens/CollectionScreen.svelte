@@ -9,6 +9,10 @@
     entries,
     activeShelf,
     brandsMode = false,
+    filterShelf = $bindable(),
+    collectionLoading,
+    collectionError,
+    onRetry,
     success,
     error,
     csvReport,
@@ -27,6 +31,10 @@
     entries: Fragrance[];
     activeShelf: 'Collection' | 'Wishlist' | 'Empties';
     brandsMode?: boolean;
+    filterShelf: Fragrance['shelf'] | null;
+    collectionLoading: boolean;
+    collectionError: string;
+    onRetry: () => void;
     success: string;
     error: string;
     csvReport: { kind: 'fragrances' | 'notes'; result: CsvImportReport } | null;
@@ -49,8 +57,10 @@
   let pictureError = $state('');
   let pictureSaving = $state(false);
   let pictureInput = $state<HTMLInputElement>();
+  let pictureTrigger: HTMLButtonElement | undefined;
 
   async function changePicture(item: Fragrance) {
+    pictureTrigger = menuTrigger;
     openMenuId = null;
     pictureId = item.id ?? null;
     pictureUrl = item.imageUrl;
@@ -59,13 +69,19 @@
     pictureInput?.focus();
   }
 
+  async function closePicture() {
+    pictureId = null;
+    await tick();
+    pictureTrigger?.focus();
+  }
+
   async function savePicture(item: Fragrance) {
     if (pictureSaving) return;
     pictureSaving = true;
     pictureError = '';
     try {
       await onChangePicture(item, pictureUrl.trim());
-      pictureId = null;
+      await closePicture();
     } catch (cause) { pictureError = String(cause); }
     finally { pictureSaving = false; }
   }
@@ -111,10 +127,10 @@
     { name: 'Wishlist', icon: 'wishlist', shelf: 'Wishlist' },
     { name: 'Empties', icon: 'empties', shelf: 'Empties' }
   ] as const;
-  let filter = $state<(typeof filters)[number]>(filters[0]);
   let layout = $state<'grid' | 'list'>('grid');
   let page = $state(1);
   let openMenuId = $state<number | null>(null);
+  let menuTrigger: HTMLButtonElement | undefined;
   let fileInput = $state<HTMLInputElement>();
   let listElement = $state<HTMLDivElement>();
   const categories = [
@@ -124,10 +140,10 @@
   ];
   const sexIconFor = (audience: string) => categories.find((item) => item.value === audience)?.icon ?? categories[2].icon;
   const visibleEntries = $derived(brandEntries.filter((item) =>
-    (brandsMode || activeShelf === 'Collection' ? (filter.shelf === null || item.shelf === filter.shelf) : item.shelf === activeShelf) &&
+    (brandsMode || activeShelf === 'Collection' ? (filterShelf === null || item.shelf === filterShelf) : item.shelf === activeShelf) &&
     `${item.name} ${item.brand} ${item.collection}`.toLowerCase().includes(search.toLowerCase())
   ).sort(compareEntries));
-  const isNewCollection = $derived(!brandsMode && entries.length === 0 && activeShelf === 'Collection' && !search);
+  const isNewCollection = $derived(!collectionLoading && !collectionError && !brandsMode && entries.length === 0 && activeShelf === 'Collection' && !search);
   const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE)));
   const currentPage = $derived(Math.min(page, pageCount));
   const pagedEntries = $derived(visibleEntries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE));
@@ -137,7 +153,7 @@
     activeShelf;
     brandsMode;
     selectedBrand;
-    filter;
+    filterShelf;
     sort;
     layout;
     openMenuId = null;
@@ -148,7 +164,7 @@
     activeShelf;
     brandsMode;
     selectedBrand;
-    filter;
+    filterShelf;
     sort;
     page = 1;
   });
@@ -162,7 +178,16 @@
       block: 'start'
     });
   }
+
+  function dismissMenu(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || openMenuId === null || !menuTrigger?.parentElement?.contains(document.activeElement)) return;
+    event.preventDefault();
+    openMenuId = null;
+    menuTrigger.focus();
+  }
 </script>
+
+<svelte:window onkeydown={dismissMenu} />
 
 <div class="page-content collection-page">
   <div class="heading collection-heading">
@@ -174,110 +199,122 @@
       <button class="primary-button" onclick={onAdd}><NavIcon name="add" size={18} />Add fragrance</button>
     {/if}
   </div>
-  {#if success}<div class="message success">{success}</div>{/if}
-  {#if error}<div class="message error">{error}</div>{/if}
+  {#if success}<div class="message success" role="status">{success}</div>{/if}
+  {#if error}<div class="message error" role="alert">{error}</div>{/if}
   {#if webdavBackup?.needsSync}<div class="message import-result" role="status">This WebDAV folder already has backups. Sync them before making changes on this device.</div>{/if}
   {#if csvReport?.kind === 'fragrances'}
     <div class="message import-result" role="status"><strong>Imported {csvReport.result.imported} {csvReport.result.imported === 1 ? 'fragrance' : 'fragrances'}.</strong>{#if csvReport.result.duplicates.length}<p>Skipped {csvReport.result.duplicates.length} duplicate {csvReport.result.duplicates.length === 1 ? 'fragrance' : 'fragrances'}:</p><ul>{#each csvReport.result.duplicates as duplicate}<li>{duplicate}</li>{/each}</ul>{/if}</div>
   {/if}
-  {#if brandsMode}
-    <div class="brand-selector">
-      <span>Brand</span>
-      <SelectMenu label="Filter by brand" bind:value={selectedBrand} options={[
-        { value: '', label: `All brands (${brands.length})` },
-        ...brands.map((brand) => ({ value: brand.key, label: `${brand.name} (${brand.count})` }))
-      ]} />
-    </div>
-  {/if}
-  <div class="collection-controls">
-    <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
-    <div class="csv-actions">
-      {#if webdavBackup}<button class="back-button" type="button" disabled={webdavSyncing} onclick={onSync}><NavIcon name="refresh" size={18} /><span>{webdavSyncing ? 'Syncing…' : 'Sync from WebDAV'}</span></button>{/if}
-      <button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button>
-      <button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button>
-      <input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden />
-    </div>
-  </div>
-  <div class="collection-subbar">
-    {#if brandsMode || activeShelf === 'Collection'}
-      <div class="shelf-filters" role="group" aria-label="Filter fragrances">
-        {#each filters as option (option.name)}
-          <button type="button" class:active={filter.name === option.name} aria-pressed={filter.name === option.name} onclick={() => filter = option}>
-            <NavIcon name={option.icon} size={16} /><span>{option.name}</span>
-            <span class="filter-count">{option.shelf === null ? brandEntries.length : brandEntries.filter((item) => item.shelf === option.shelf).length}</span>
-          </button>
-        {/each}
-      </div>
-    {/if}
-    <div class="collection-view">
-      <div class="collection-sort">
-        <span class="sort-label">Sort by</span>
-        <SelectMenu label="Sort fragrances" bind:value={sort} options={[...sortOptions]} pill />
-      </div>
-      <span role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
-      <div class="layout-switch" role="group" aria-label="Collection layout">
-        <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
-        <button type="button" class:active={layout === 'list'} aria-label="List view" aria-pressed={layout === 'list'} onclick={() => layout = 'list'}><NavIcon name="list" size={18} /></button>
-      </div>
-    </div>
-  </div>
-  {#if visibleEntries.length === 0}
-    <section class="empty-state" class:collection-welcome={isNewCollection} aria-labelledby="empty-collection-title">
-      <div class="empty-copy">
-        <h2 id="empty-collection-title">{isNewCollection ? 'Your collection is waiting' : 'No fragrances found'}</h2>
-        <p>{isNewCollection ? 'Add your first fragrance to start your scent journal.' : search || selectedBrand || ((brandsMode || activeShelf === 'Collection') && filter.shelf) ? 'Try another search or filter.' : brandsMode ? 'Add a fragrance with a brand to see it here.' : 'Fragrances on this shelf will appear here.'}</p>
-        {#if isNewCollection}<button class="primary-button" onclick={onAdd}>Add your first fragrance <NavIcon name="forward" size={18} /></button>{/if}
-      </div>
-      {#if isNewCollection}
-        <div class="empty-art" aria-hidden="true"><span><NavIcon name="bottle" size={68} /></span></div>
-      {/if}
+  {#if collectionLoading}
+    <div class="empty-state" role="status">Loading fragrances…</div>
+  {:else if collectionError}
+    <section class="empty-state">
+      <h2>Could not load fragrances</h2>
+      <p role="alert">{collectionError}</p>
+      <button class="back-button" onclick={onRetry}><NavIcon name="refresh" size={18} />Retry</button>
     </section>
   {:else}
-    <div class="fragrance-grid" class:list-layout={layout === 'list'} bind:this={listElement}>
-      {#each pagedEntries as item (item.id ?? item)}
-        <article class="fragrance-card">
-          <div class="fragrance-info">
-            <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
-            {#if item.year}<span class="fragrance-year">{item.year}</span>{/if}
-            {#if item.brand}<p class="fragrance-brand">{item.brand}</p>{/if}
-            <span class="fragrance-rule" aria-hidden="true"></span>
-          </div>
-          <button class="fragrance-art" type="button" aria-label={`View ${item.name}`} onclick={() => { openMenuId = null; onOpen(item); }}>
-            {#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={60} />{/if}
-          </button>
-          <div class="fragrance-footer">
-            <div class="listing-meta">
-              <img class="sex-icon" src={sexIconFor(item.audience)} alt={item.audience} title={item.audience} />
-              <span class="concentration-label">{item.concentration || 'Concentration not set'}</span>
-            </div>
-            <div class="card-menu-wrap" onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) openMenuId = null; }}>
-              <button class="card-menu" type="button" aria-label={`Actions for ${item.name}`} aria-expanded={openMenuId === item.id} onclick={() => openMenuId = openMenuId === item.id ? null : (item.id ?? null)}><NavIcon name="more" size={18} /></button>
-              {#if openMenuId === item.id}
-                <div class="card-dropdown" role="group" aria-label={`Actions for ${item.name}`}>
-                  <button type="button" onclick={() => { openMenuId = null; onEdit(item); }}><NavIcon name="edit" size={16} /> Edit</button>
-                  <button type="button" disabled={pictureSaving} onclick={() => changePicture(item)}><NavIcon name="bottle" size={16} /> Change picture</button>
-                  <button type="button" class="delete-action" onclick={() => { openMenuId = null; onDelete(item); }}><NavIcon name="trash" size={16} /> Delete</button>
-                </div>
-              {/if}
-            </div>
-          </div>
-          {#if pictureId === item.id}
-            <form class="picture-editor" aria-label={`Change picture for ${item.name}`} onsubmit={(event) => { event.preventDefault(); void savePicture(item); }}>
-              <label for={`picture-${item.id}`}>Picture URL</label>
-              <input class="text-input" id={`picture-${item.id}`} type="url" bind:this={pictureInput} bind:value={pictureUrl} disabled={pictureSaving} placeholder="https://example.com/bottle.jpg" aria-describedby={`picture-hint-${item.id}`} />
-              <small id={`picture-hint-${item.id}`}>Paste an image link, or leave blank to remove the picture.</small>
-              {#if /^https?:\/\//i.test(pictureUrl.trim())}<img class="picture-preview" src={pictureUrl.trim()} alt={`New picture for ${item.name}`} />{/if}
-              {#if pictureError}<p class="message error" role="alert">{pictureError}</p>{/if}
-              <div class="picture-actions">
-                <button class="back-button" type="button" disabled={pictureSaving} onclick={() => pictureId = null}>Cancel</button>
-                <button class="primary-button" type="submit" disabled={pictureSaving || pictureUrl.trim() === item.imageUrl}>{pictureSaving ? 'Saving…' : 'Save picture'}</button>
-              </div>
-            </form>
-          {/if}
-        </article>
-      {/each}
+    {#if brandsMode}
+      <div class="brand-selector">
+        <span>Brand</span>
+        <SelectMenu label="Filter by brand" bind:value={selectedBrand} options={[
+          { value: '', label: `All brands (${brands.length})` },
+          ...brands.map((brand) => ({ value: brand.key, label: `${brand.name} (${brand.count})` }))
+        ]} />
+      </div>
+    {/if}
+    <div class="collection-controls">
+      <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
+      <div class="csv-actions">
+        {#if webdavBackup}<button class="back-button" type="button" disabled={webdavSyncing} onclick={onSync}><NavIcon name="refresh" size={18} /><span>{webdavSyncing ? 'Syncing…' : 'Sync from WebDAV'}</span></button>{/if}
+        <button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button>
+        <button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button>
+        <input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden />
+      </div>
     </div>
-    {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
+    <div class="collection-subbar">
+      {#if brandsMode || activeShelf === 'Collection'}
+        <div class="shelf-filters" role="group" aria-label="Filter fragrances">
+          {#each filters as option (option.name)}
+            <button type="button" class:active={filterShelf === option.shelf} aria-pressed={filterShelf === option.shelf} onclick={() => filterShelf = option.shelf}>
+              <NavIcon name={option.icon} size={16} /><span>{option.name}</span>
+              <span class="filter-count">{option.shelf === null ? brandEntries.length : brandEntries.filter((item) => item.shelf === option.shelf).length}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="collection-view">
+        <div class="collection-sort">
+          <span class="sort-label">Sort by</span>
+          <SelectMenu label="Sort fragrances" bind:value={sort} options={[...sortOptions]} pill />
+        </div>
+        <span role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
+        <div class="layout-switch" role="group" aria-label="Collection layout">
+          <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
+          <button type="button" class:active={layout === 'list'} aria-label="List view" aria-pressed={layout === 'list'} onclick={() => layout = 'list'}><NavIcon name="list" size={18} /></button>
+        </div>
+      </div>
+    </div>
+    {#if visibleEntries.length === 0}
+      <section class="empty-state" class:collection-welcome={isNewCollection} aria-labelledby="empty-collection-title">
+        <div class="empty-copy">
+          <h2 id="empty-collection-title">{isNewCollection ? 'Your collection is waiting' : 'No fragrances found'}</h2>
+          <p>{isNewCollection ? 'Add your first fragrance to start your scent journal.' : search || selectedBrand || (brandsMode && filterShelf) ? 'Try another search or filter.' : brandsMode ? 'Add a fragrance with a brand to see it here.' : 'Fragrances on this shelf will appear here.'}</p>
+          {#if isNewCollection}<button class="primary-button" onclick={onAdd}>Add your first fragrance <NavIcon name="forward" size={18} /></button>{/if}
+        </div>
+        {#if isNewCollection}
+          <div class="empty-art" aria-hidden="true"><span><NavIcon name="bottle" size={68} /></span></div>
+        {/if}
+      </section>
+    {:else}
+      <div class="fragrance-grid" class:list-layout={layout === 'list'} bind:this={listElement}>
+        {#each pagedEntries as item (item.id ?? item)}
+          <article class="fragrance-card">
+            <div class="fragrance-info">
+              <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
+              {#if item.year}<span class="fragrance-year">{item.year}</span>{/if}
+              {#if item.brand}<p class="fragrance-brand">{item.brand}</p>{/if}
+            </div>
+            <div class="fragrance-art" aria-hidden="true">
+              {#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={60} />{/if}
+            </div>
+            <div class="fragrance-footer">
+              <div class="listing-meta">
+                <img class="sex-icon" src={sexIconFor(item.audience)} alt={item.audience} title={item.audience} />
+                <span class="concentration-label">{item.concentration || 'Concentration not set'}</span>
+              </div>
+              <div class="card-menu-wrap" onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) openMenuId = null; }}>
+                <button class="card-menu" type="button" aria-label={`Actions for ${item.name}`} aria-expanded={openMenuId === item.id} onclick={(event) => {
+                  menuTrigger = event.currentTarget;
+                  openMenuId = openMenuId === item.id ? null : (item.id ?? null);
+                }}><NavIcon name="more" size={18} /></button>
+                {#if openMenuId === item.id}
+                  <div class="card-dropdown" role="group" aria-label={`Actions for ${item.name}`}>
+                    <button type="button" onclick={() => { openMenuId = null; onEdit(item); }}><NavIcon name="edit" size={16} /> Edit</button>
+                    <button type="button" disabled={pictureSaving} onclick={() => changePicture(item)}><NavIcon name="bottle" size={16} /> Change picture</button>
+                    <button type="button" class="delete-action" onclick={() => { openMenuId = null; onDelete(item); }}><NavIcon name="trash" size={16} /> Delete</button>
+                  </div>
+                {/if}
+              </div>
+            </div>
+            {#if pictureId === item.id}
+              <form class="picture-editor" aria-label={`Change picture for ${item.name}`} onsubmit={(event) => { event.preventDefault(); void savePicture(item); }}>
+                <label for={`picture-${item.id}`}>Picture URL</label>
+                <input class="text-input" id={`picture-${item.id}`} type="url" bind:this={pictureInput} bind:value={pictureUrl} disabled={pictureSaving} placeholder="https://example.com/bottle.jpg" aria-describedby={`picture-hint-${item.id}`} />
+                <small id={`picture-hint-${item.id}`}>Paste an image link, or leave blank to remove the picture.</small>
+                {#if /^https?:\/\//i.test(pictureUrl.trim())}<img class="picture-preview" src={pictureUrl.trim()} alt={`New picture for ${item.name}`} />{/if}
+                {#if pictureError}<p class="message error" role="alert">{pictureError}</p>{/if}
+                <div class="picture-actions">
+                  <button class="back-button" type="button" disabled={pictureSaving} onclick={closePicture}>Cancel</button>
+                  <button class="primary-button" type="submit" disabled={pictureSaving || pictureUrl.trim() === item.imageUrl}>{pictureSaving ? 'Saving…' : 'Save picture'}</button>
+                </div>
+              </form>
+            {/if}
+          </article>
+        {/each}
+      </div>
+      {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
+    {/if}
   {/if}
 </div>
 
@@ -285,7 +322,7 @@
   .brand-selector { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); color: var(--color-ink); }
 
   /* Keep controls above the fragrance title's full-card click target. */
-  .picture-editor { position: relative; z-index: 1; grid-column: 1 / -1; display: grid; gap: var(--space-sm); min-width: 0; padding: var(--space-md); border-top: 1px solid var(--color-rule); }
+  .picture-editor { position: relative; z-index: 2; grid-column: 1 / -1; display: grid; gap: var(--space-sm); min-width: 0; padding: var(--space-md); border-top: 1px solid var(--color-rule); }
   .picture-editor small { line-height: 1.5; }
   .picture-preview { width: 100%; height: 120px; object-fit: contain; }
   .picture-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); }

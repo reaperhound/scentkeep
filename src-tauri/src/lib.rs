@@ -6,6 +6,7 @@ use tauri::Manager;
 mod accords;
 mod backup;
 mod csv_io;
+mod note_categories;
 mod parfumo;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -806,13 +807,13 @@ fn remove_note_image(app: tauri::AppHandle, name: String) -> Result<NoteImage, S
 fn set_note_categories(
     app: tauri::AppHandle,
     name: String,
-    categories: Vec<String>,
+    draft: String,
 ) -> Result<NoteImage, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("Note name is required".into());
     }
-    let categories = parfumo::clean_categories(name, categories);
+    let categories = parfumo::clean_categories(name, draft.split(',').map(str::to_owned).collect());
     if categories.len() > 20
         || categories
             .iter()
@@ -883,6 +884,7 @@ pub fn run() {
             set_note_image,
             remove_note_image,
             set_note_categories,
+            note_categories::suggest_note_categories,
             create_note,
             rename_note,
             delete_note,

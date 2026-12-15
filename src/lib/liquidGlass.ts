@@ -1,18 +1,6 @@
 const namespace = 'http://www.w3.org/2000/svg';
-const surfaces = [
-  '.sidebar', '.topbar', '.profile-dialog', '.select-options', '.card-dropdown',
-  '.category-options', '.note-suggestions', '.parfumo-note-results', '.background-task',
-  '.settings-card', '.empty-state', '.note-card', '.fragrance-card', '.form-card', '.glass-panel',
-  '.primary-button', '.back-button', '.filter-button', '.detail-edit', '.parfumo-save-button',
-  '.parfumo-disconnect-button', '.update-check', '.pagination button', '.sidebar-toggle',
-  '.drawer-close', '.top-back', '.mobile-menu', '.dialog-close', '.card-menu', '.avatar',
-  '.palette-button', '.choice-grid button', '.note-toolbar-actions button', '.note-entry > button',
-  '.new-note-form > button', '.rename-note-form button[type="submit"]', '.glass-control',
-  '.nav-link', '.shelf-filters button', '.layout-switch button',
-  '.search-box', '.text-input', '.field input:not([type="checkbox"]):not([type="range"])',
-  '.field textarea', '.category-trigger', '.note-entry input', '.new-note-form input',
-  '.note-image-form input', '.rename-note-form input', '.profile-url-row input'
-].join(',');
+const lenses = '.shelf-lens';
+const reflectiveControls = '.shelf-lens, .primary-button';
 
 function makeMap(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D, width: number, height: number, radius: number) {
   canvas.width = Math.min(width, 192);
@@ -46,15 +34,28 @@ function makeMap(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D, w
 }
 
 export function mountLiquidGlass(definitions: SVGDefsElement) {
-  // WebKit accepts SVG URLs here, but drops the whole backdrop filter when it paints them.
-  const userAgent = navigator.userAgent;
-  if (userAgent.includes('AppleWebKit') && !/Chrom(?:e|ium)\//.test(userAgent)) return;
-  if (!CSS.supports('backdrop-filter', 'url("#glass-lens")')) return;
   const reducedTransparency = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function reflectPointer(event: PointerEvent) {
+    if (event.pointerType !== 'mouse' || reducedMotion.matches || reducedTransparency.matches || !(event.target instanceof Element)) return;
+    const surface = event.target.closest<HTMLElement>(reflectiveControls);
+    if (!surface) return;
+    const rect = surface.getBoundingClientRect();
+    surface.style.setProperty('--glass-light-x', `${event.clientX - rect.left}px`);
+    surface.style.setProperty('--glass-light-y', `${event.clientY - rect.top}px`);
+  }
+
+  document.addEventListener('pointermove', reflectPointer, { passive: true });
+  const stopReflecting = () => document.removeEventListener('pointermove', reflectPointer);
+
+  // WebKit accepts SVG URLs here, but drops the whole backdrop filter when it paints them.
+  const userAgent = navigator.userAgent;
+  if (userAgent.includes('AppleWebKit') && !/Chrom(?:e|ium)\//.test(userAgent)) return stopReflecting;
+  if (!CSS.supports('backdrop-filter', 'url("#glass-lens")')) return stopReflecting;
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
-  if (!context) return;
+  if (!context) return stopReflecting;
 
   const filters = new Map<string, { element: SVGFilterElement; count: number }>();
   const targets = new Map<HTMLElement, string>();
@@ -100,7 +101,7 @@ export function mountLiquidGlass(definitions: SVGDefsElement) {
       const lens = document.createElementNS(namespace, 'feDisplacementMap');
       lens.setAttribute('in', 'SourceGraphic');
       lens.setAttribute('in2', 'bevel');
-      lens.setAttribute('scale', '54');
+      lens.setAttribute('scale', '26');
       lens.setAttribute('xChannelSelector', 'R');
       lens.setAttribute('yChannelSelector', 'G');
       element.append(map, lens);
@@ -130,7 +131,7 @@ export function mountLiquidGlass(definitions: SVGDefsElement) {
       targets.delete(target);
     }
     if (reducedTransparency.matches) return;
-    for (const target of document.querySelectorAll<HTMLElement>(surfaces)) {
+    for (const target of document.querySelectorAll<HTMLElement>(lenses)) {
       if (targets.has(target)) continue;
       targets.set(target, '');
       sizes.observe(target, { box: 'border-box' });
@@ -143,26 +144,14 @@ export function mountLiquidGlass(definitions: SVGDefsElement) {
     )) return;
     frame = requestAnimationFrame(sync);
   });
-  function reflectPointer(event: PointerEvent) {
-    if (event.pointerType !== 'mouse' || reducedMotion.matches || !(event.target instanceof Element)) return;
-    const button = event.target.closest<HTMLElement>('button[data-glass-lens]');
-    const card = event.target.closest<HTMLElement>('.fragrance-card[data-glass-lens]');
-    for (const surface of [button, card]) {
-      if (!surface) continue;
-      const rect = surface.getBoundingClientRect();
-      surface.style.setProperty('--glass-light-x', `${event.clientX - rect.left}px`);
-      surface.style.setProperty('--glass-light-y', `${event.clientY - rect.top}px`);
-    }
-  }
   tree.observe(document.body, { childList: true, subtree: true });
-  document.addEventListener('pointermove', reflectPointer, { passive: true });
   reducedTransparency.addEventListener('change', sync);
   sync();
   return () => {
     cancelAnimationFrame(frame);
     tree.disconnect();
     sizes.disconnect();
-    document.removeEventListener('pointermove', reflectPointer);
+    stopReflecting();
     reducedTransparency.removeEventListener('change', sync);
     for (const target of targets.keys()) {
       target.removeAttribute('data-glass-lens');

@@ -57,8 +57,6 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .heading h1, .detail-main h1 { max-width: none; margin: 0; font-size: var(--text-3xl); line-height: 1.03; font-weight: 600; }
 .heading p { margin-top: var(--space-xs); color: var(--color-muted); font-size: var(--text-md); }
 .eyebrow { display: none; }
-.step-count { color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.step-count span { color: var(--color-rule); }
 .message { margin: 0 0 20px; padding: var(--space-sm) var(--space-md); border-left: 1px solid var(--color-accent); background: var(--color-accent-wash); font-size: var(--text-sm); }
 .message.error, .note-error { color: var(--color-error); background: var(--color-error-wash); border-color: var(--color-error); }
 .message.success { color: var(--color-success); background: var(--color-success-wash); border-color: var(--color-success); }
@@ -266,14 +264,13 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 .webdav-form .settings-hint { margin: 0 !important; }
 .parfumo-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .parfumo-disconnect-button { color: var(--color-error); border-color: var(--color-error); }
-.dialog-backdrop { position: fixed; inset: 0; display: grid; place-items: center; z-index: 100; padding: var(--space-md); background: var(--color-overlay); }
 .profile-dialog { position: relative; width: min(100%, 460px); max-height: 90dvh; overflow-y: auto; padding: var(--space-xl); border: 0; background: var(--color-card); box-shadow: 0 24px 64px var(--color-shadow); }
 .profile-dialog h2 { margin-bottom: var(--space-lg); font-size: 31px; }
 .dialog-close { position: absolute; top: 16px; right: 16px; width: 32px; height: 32px; border: 0; background: transparent; font-size: 24px; }
 .profile-picture-preview { display: grid; place-items: center; width: 80px; height: 80px; margin-bottom: var(--space-lg); border: 1px solid var(--color-rule); border-radius: 50%; overflow: hidden; font: 400 30px var(--font-display); }
 .profile-picture-preview img { width: 100%; height: 100%; object-fit: cover; }
 .profile-url-row { display: flex; gap: var(--space-xs); margin-top: var(--space-sm); }
-.profile-url-row button, .clear-picture { border: 0; background: transparent; font-size: var(--text-xs); text-decoration: underline; }
+.clear-picture { border: 0; background: transparent; font-size: var(--text-xs); text-decoration: underline; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); margin-top: var(--space-lg); }
 .backup-path { overflow-wrap: anywhere; font-size: var(--text-xs); }
 @media (max-width: 75rem) {

@@ -2,9 +2,10 @@
   import AsyncImage from '$lib/AsyncImage.svelte';
   import type { Fragrance } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
-  let { entries, noteCount, loading, error, onAdd, onShelf, onOpen, onBrands, onNotes, onSettings }: {
-    entries: Fragrance[]; noteCount: number; loading: boolean; error: string;
-    onAdd: () => void; onShelf: (shelf: Fragrance['shelf']) => void; onOpen: (item: Fragrance) => void;
+  let { entries, noteCount, loading, collectionError, error, onRetry, onAdd, onShelf, onOpen, onBrands, onNotes, onSettings }: {
+    entries: Fragrance[]; noteCount: number; loading: boolean; collectionError: string; error: string;
+    onRetry: () => void; onAdd: () => void;
+    onShelf: (shelf: Fragrance['shelf'], filter?: Fragrance['shelf']) => void; onOpen: (item: Fragrance) => void;
     onBrands: () => void; onNotes: () => void; onSettings: () => void;
   } = $props();
   const shelves = [
@@ -12,6 +13,10 @@
     { shelf: 'Wishlist', label: 'Wishlist', icon: 'wishlist' },
     { shelf: 'Empties', label: 'Empties', icon: 'empties' }
   ] as const;
+  const counts = $derived(entries.reduce((totals, item) => {
+    totals[item.shelf]++;
+    return totals;
+  }, { Collection: 0, Wishlist: 0, Empties: 0 }));
   const recent = $derived([...entries].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || (b.id ?? 0) - (a.id ?? 0)).slice(0, 5));
   const brands = $derived.by(() => {
     const groups = new Map<string, { name: string; count: number }>();
@@ -27,42 +32,61 @@
 </script>
 
 <div class="page-content dashboard">
-  <div class="heading">
-    <div><h1>Dashboard</h1><p>Your fragrance journal, at a glance.</p></div>
-    <button class="primary-button" onclick={onAdd}><NavIcon name="add" size={18} />Add fragrance</button>
+  <div class="dashboard-hero">
+    <div class="shelf-light" aria-hidden="true"></div>
+    <div class="heading">
+      <div><h1>Your fragrance journal</h1><p>See what you own, want to try, and have finished.</p></div>
+      <button class="primary-button" onclick={onAdd}><NavIcon name="add" size={18} />Add fragrance</button>
+    </div>
+    {#if loading}
+      <div class="dashboard-loading" role="status">Loading your fragrance journal…</div>
+    {:else if collectionError}
+      <div class="dashboard-recovery">
+        <p class="message error" role="alert">{collectionError}</p>
+        <button class="back-button" onclick={onRetry}><NavIcon name="refresh" size={18} />Retry loading fragrances</button>
+      </div>
+    {:else}
+      <nav class="shelf-overview" aria-label="Your fragrance shelves">
+        {#each shelves as shelf}
+          <button class="shelf-lens" onclick={() => onShelf(shelf.shelf, shelf.shelf === 'Collection' ? shelf.shelf : undefined)}>
+            <span class="shelf-icon"><NavIcon name={shelf.icon} size={23} /></span>
+            <span class="shelf-summary"><span>{shelf.label}</span><strong>{counts[shelf.shelf]}</strong></span>
+            <span class="shelf-arrow"><NavIcon name="forward" size={16} /></span>
+          </button>
+        {/each}
+      </nav>
+    {/if}
   </div>
   {#if error}<div class="message error" role="alert">{error}</div>{/if}
-  {#if loading}
-    <p class="dashboard-loading" role="status">Loading your fragrance journal…</p>
-  {:else}
-    <nav class="shelf-overview glass-panel" aria-label="Your fragrance shelves">
-      {#each shelves as shelf}
-        <button onclick={() => onShelf(shelf.shelf)}>
-          <NavIcon name={shelf.icon} size={22} /><span>{shelf.label}</span>
-          <strong>{entries.filter((item) => item.shelf === shelf.shelf).length}</strong><NavIcon name="forward" size={18} />
-        </button>
-      {/each}
-    </nav>
+  {#if !loading && !collectionError}
     <div class="dashboard-columns">
-      <section aria-labelledby="recent-title">
-        <div class="section-heading"><h2 id="recent-title">Recently added</h2><button class="back-button" onclick={() => onShelf('Collection')}>View collection <NavIcon name="forward" size={16} /></button></div>
+      <section class="dashboard-pane glass-panel" aria-labelledby="recent-title">
+        <div class="section-heading">
+          <h2 id="recent-title">Recently added</h2>
+          <button class="section-link" onclick={() => onShelf('Collection')}>View collection <NavIcon name="forward" size={16} /></button>
+        </div>
         {#if recent.length}
           <div class="recent-list">
-            {#each recent as item (item.id)}
+            {#each recent as item (item.id ?? item)}
               <button class="recent-fragrance" onclick={() => onOpen(item)}>
-                <span class="bottle-art">{#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={30} />{/if}</span>
+                <span class="bottle-art">{#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={26} />{/if}</span>
                 <span class="fragrance-copy"><strong>{item.name}</strong><span>{item.brand}</span></span>
                 <span class="shelf-name">{item.shelf === 'Collection' ? 'Owned' : item.shelf}</span><NavIcon name="forward" size={16} />
               </button>
             {/each}
           </div>
         {:else}
-          <div class="empty-state dashboard-empty"><div class="empty-icon"><NavIcon name="bottle" size={40} /></div><h3>Start your scent journal</h3><p>Add a fragrance you own, want to try, or have finished.</p><button class="primary-button" onclick={onAdd}>Add your first fragrance</button></div>
+          <div class="dashboard-empty">
+            <span class="bottle-art"><NavIcon name="bottle" size={32} /></span>
+            <div><h3>Start your scent journal</h3><p>Add your first fragrance to see it here.</p><button class="back-button" onclick={onAdd}>Add your first fragrance <NavIcon name="forward" size={16} /></button></div>
+          </div>
         {/if}
       </section>
-      <section aria-labelledby="brands-title">
-        <div class="section-heading"><h2 id="brands-title">Your brands</h2><button class="back-button" onclick={onBrands}>Browse {brands.length} <NavIcon name="forward" size={16} /></button></div>
-        <p class="section-description">The brands most represented in your journal.</p>
+      <section class="dashboard-pane glass-panel" aria-labelledby="brands-title">
+        <div class="section-heading">
+          <h2 id="brands-title">Your brands</h2>
+          <button class="section-link" onclick={onBrands}>{brands.length ? `Browse ${brands.length}` : 'Browse brands'} <NavIcon name="forward" size={16} /></button>
+        </div>
         {#if brands.length}
           <ol class="brand-ranking">
             {#each brands.slice(0, 5) as brand}
@@ -70,43 +94,164 @@
             {/each}
           </ol>
         {:else}<p class="section-description">Your brands will appear when you add a fragrance.</p>{/if}
-        <div class="journal-links">
-          <button class="glass-control" onclick={onNotes}><NavIcon name="notes" /><span>Perfume notes<small>{noteCount} notes in your library</small></span><NavIcon name="forward" size={16} /></button>
-          <button class="glass-control" onclick={onSettings}><NavIcon name="settings" /><span>Settings &amp; backups<small>Manage connections and saved data</small></span><NavIcon name="forward" size={16} /></button>
-        </div>
       </section>
     </div>
   {/if}
+  <div class="journal-links glass-panel">
+    <button onclick={onNotes}><NavIcon name="notes" size={20} /><span>Perfume notes<small>{noteCount} {noteCount === 1 ? 'note' : 'notes'} in your library</small></span><NavIcon name="forward" size={16} /></button>
+    <button onclick={onSettings}><NavIcon name="settings" size={20} /><span>Settings &amp; backups<small>Manage connections and saved data</small></span><NavIcon name="forward" size={16} /></button>
+  </div>
 </div>
 
 <style>
-  .dashboard .heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-md); }
-  .shelf-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--space-xl) 0; border: 1px solid var(--color-rule); border-radius: var(--radius-card); overflow: hidden; }
-  .shelf-overview button { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-lg); border: 0; background: transparent; text-align: left; min-width: 0; }
-  .shelf-overview button + button { border-left: 1px solid var(--color-rule); }
-  .shelf-overview strong { margin-left: auto; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
-  .dashboard-columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-xl); }
-  .dashboard-columns section { min-width: 0; }
-  .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
-  h2 { font-family: var(--font-display); font-size: var(--text-xl); line-height: 1.3; }
-  .section-description, .dashboard-loading { color: var(--color-muted); line-height: 1.6; }
-  .recent-fragrance { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-sm) 0; border: 0; border-bottom: 1px solid var(--color-rule); background: transparent; text-align: left; }
-  .bottle-art { display: grid; place-items: center; flex: 0 0 58px; height: 72px; background: var(--color-paper-2); border-radius: var(--radius-input); }
-  .fragrance-copy { display: grid; gap: var(--space-2xs); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .dashboard-hero {
+    position: relative;
+    display: grid;
+    gap: var(--space-xl);
+    padding: clamp(24px, 4vw, 50px);
+    overflow: clip;
+    border: 1px solid var(--glass-line);
+    border-radius: var(--radius-hero);
+    background: var(--glass-hero);
+    box-shadow: var(--glass-lift);
+  }
+
+  .shelf-light {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: clip;
+  }
+
+  .shelf-light::before, .shelf-light::after {
+    position: absolute;
+    width: min(78%, 760px);
+    height: 132%;
+    border-radius: 50%;
+    content: '';
+  }
+
+  .shelf-light::before {
+    top: -58%;
+    right: -7%;
+    transform: rotate(-24deg);
+    background: radial-gradient(ellipse at 59% 68%, transparent 35%, var(--glass-prism-1) 78%), var(--glass-arc);
+    box-shadow: inset 0 -2px 4px var(--glass-rim), inset 0 -18px 32px -22px var(--glass-rim), 0 19px 34px -18px var(--glass-prism-shadow);
+    opacity: .76;
+  }
+
+  .shelf-light::after {
+    bottom: -99%;
+    right: -14%;
+    transform: rotate(-16deg);
+    background: var(--glass-arc);
+    box-shadow: inset 1px 2px 8px var(--glass-rim), inset 0 20px 48px var(--glass-prism-2), 0 -14px 44px -16px var(--glass-prism-shadow);
+  }
+
+  .dashboard .heading, .shelf-overview, .dashboard-loading, .dashboard-recovery { position: relative; }
+  .dashboard .heading { align-items: end; margin: 0; }
+  .dashboard .heading h1 { max-width: 16ch; font-size: 3.5rem; }
+  .dashboard .heading p { color: var(--color-ink-2); }
+  .dashboard .message { margin-top: var(--space-md); }
+  .shelf-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }
+
+  .shelf-lens {
+    display: flex;
+    align-items: center;
+    gap: clamp(8px, 1.3vw, 18px);
+    min-width: 0;
+    min-height: 108px;
+    padding: var(--space-md);
+    color: var(--color-ink);
+    text-align: start;
+    border-radius: var(--radius-card);
+  }
+
+  .shelf-icon, .bottle-art {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 46px;
+    aspect-ratio: 1;
+    border-radius: var(--radius-input);
+    background: var(--glass-stage);
+    color: var(--color-accent);
+    box-shadow: var(--glass-polish);
+    overflow: clip;
+  }
+  .shelf-summary { display: grid; gap: 2px; font-weight: 600; font-size: var(--text-sm); }
+  .shelf-summary strong { font: 700 1.875rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
+  .shelf-arrow { margin-inline-start: auto; color: var(--color-muted); }
+
+  .dashboard-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-md); margin: var(--space-lg) 0 var(--space-md); }
+  .dashboard-pane { min-width: 0; padding: var(--space-lg); }
+  .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); margin-bottom: var(--space-md); }
+  .section-heading h2 { font-size: var(--text-lg); line-height: 1.25; }
+  .section-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; min-height: 36px; border: 0; background: transparent; color: var(--color-accent); font-weight: 650; font-size: var(--text-xs); }
+  .section-link:hover { text-decoration: underline; }
+  .section-description, .dashboard-loading, .dashboard-empty p { color: var(--color-muted); font-size: var(--text-sm); }
+  .dashboard-loading { display: flex; align-items: center; min-height: 108px; }
+  .dashboard-recovery .message { margin: 0 0 var(--space-sm); }
+
+  .recent-fragrance { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-xs); border: 0; border-radius: var(--radius-input); background: transparent; text-align: start; }
+  .recent-fragrance + .recent-fragrance { margin-top: var(--space-3xs); }
+  .recent-fragrance:hover, .journal-links button:hover { background: var(--glass-hover); }
+  .fragrance-copy { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .fragrance-copy > span, .shelf-name, small { font-size: var(--text-xs); color: var(--color-muted); }
-  .shelf-name { flex-shrink: 0; }
-  .brand-ranking { list-style: none; padding: 0; margin: var(--space-sm) 0 var(--space-xl); }
-  .brand-ranking li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); padding: var(--space-md) 0; border-bottom: 1px solid var(--color-rule); overflow-wrap: anywhere; }
+  .shelf-name { flex-shrink: 0; padding: 3px 9px; border-radius: var(--radius-pill); background: var(--glass-hover); }
+
+  .brand-ranking { list-style: none; padding: 0; margin: 0; }
+  .brand-ranking li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); padding: var(--space-sm) 0; overflow-wrap: anywhere; }
+  .brand-ranking li + li { border-top: 1px solid var(--color-rule); }
   .brand-ranking strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .brand-ranking strong span { font-size: var(--text-xs); font-weight: normal; color: var(--color-muted); }
-  .journal-links { display: grid; gap: var(--space-sm); margin-top: var(--space-xl); }
-  .journal-links button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-input); text-align: left; }
+
+  .dashboard-empty { display: flex; align-items: flex-start; gap: var(--space-md); padding-block: var(--space-sm); }
+  .dashboard-empty .bottle-art { width: 60px; }
+  .dashboard-empty p { margin: var(--space-2xs) 0 var(--space-sm); }
+  .dashboard-empty .back-button { min-height: 40px; }
+
+  .journal-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-md); padding: var(--space-2xs); }
+  .journal-links button { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-md); border: 0; border-radius: calc(var(--radius-card) - 4px); background: transparent; font-weight: 650; text-align: start; }
   .journal-links button > span { flex: 1; }
-  small { display: block; margin-top: var(--space-2xs); line-height: 1.5; }
-  .dashboard-empty { align-items: start; }
-  .dashboard-empty p { line-height: 1.6; }
-  .shelf-overview button:hover, .recent-fragrance:hover { background-color: var(--color-paper-2); }
-  .shelf-overview button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
-  @media (max-width: 1000px) { .dashboard-columns { grid-template-columns: 1fr; } .shelf-overview button { padding: var(--space-md); } }
-  @media (max-width: 540px) { .shelf-overview { grid-template-columns: 1fr; } .shelf-overview button { min-height: 56px; } .shelf-overview button + button { border-left: 0; border-top: 1px solid var(--color-rule); } .shelf-name { display: none; } }
+  .journal-links button > :global(svg:first-child) { color: var(--color-accent); }
+  small { display: block; line-height: 1.5; font-weight: 400; }
+
+  @media (max-width: 62rem) {
+    .dashboard .heading h1 { font-size: 2.75rem; }
+  }
+  @media (max-width: 46rem) {
+    .dashboard-columns { grid-template-columns: minmax(0, 1fr); }
+    .dashboard .heading { align-items: start; }
+    .dashboard .heading h1 { font-size: 2.375rem; }
+    .shelf-lens { display: grid; gap: var(--space-xs); min-height: 0; padding: var(--space-sm); }
+    .shelf-icon { width: 34px; }
+    .shelf-icon > :global(svg) { width: 19px; }
+    .shelf-arrow { display: none; }
+    .section-link { min-height: 44px; }
+  }
+  @media (max-width: 30rem) {
+    .dashboard-hero { gap: var(--space-lg); padding: var(--space-md); }
+    .shelf-overview { gap: 6px; }
+    .shelf-lens { padding: 8px; }
+    .shelf-summary { font-size: var(--text-xs); }
+    .shelf-summary strong { font-size: 1.5rem; }
+    .shelf-light::before, .shelf-light::after { right: -35%; width: 110%; }
+    .dashboard-pane { padding: var(--space-md); }
+    .journal-links { grid-template-columns: minmax(0, 1fr); }
+    .shelf-name { display: none; }
+    .dashboard-empty { gap: var(--space-sm); }
+    .dashboard-empty .bottle-art { width: 38px; }
+    .dashboard-empty .bottle-art > :global(svg) { width: 22px; }
+    .dashboard-empty .back-button { white-space: normal; }
+  }
+  @media (max-width: 22rem) {
+    .shelf-lens { border-radius: var(--radius-input); }
+    .recent-fragrance { gap: var(--space-xs); }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    .shelf-light { display: none; }
+  }
 </style>
