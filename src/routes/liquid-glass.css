@@ -63,40 +63,58 @@ html.native-mobile body { background: var(--color-paper-2); }
   pointer-events: none;
 }
 
-.glass-atmosphere::before,
-.glass-atmosphere::after {
+.glass-blob {
   position: absolute;
-  inset: -18%;
-  content: '';
+  width: clamp(29rem, 72vw, 72rem);
+  height: clamp(24rem, 68vh, 54rem);
+  background: radial-gradient(ellipse 50% 49% at 50% 50%,
+    color-mix(in oklab, var(--blob-core) 85%, transparent),
+    color-mix(in oklab, var(--blob-edge) 62%, transparent) 42%,
+    color-mix(in oklab, var(--blob-edge) 22%, transparent) 73%,
+    transparent);
 }
 
-.glass-atmosphere::before {
-  background:
-    radial-gradient(ellipse 42% 34% at 66% 28%, color-mix(in oklab, var(--color-accord-5) 86%, transparent), transparent),
-    radial-gradient(ellipse 43% 42% at 34% 66%, color-mix(in oklab, var(--color-action) 73%, transparent), transparent);
-  transform: rotate(-14deg);
+.glass-blob-accent {
+  --blob-core: var(--color-accent);
+  --blob-edge: color-mix(in oklab, var(--color-accent) 67%, var(--color-accord-4));
+  --drift-x: 24vw;
+  --drift-y: 21vh;
+  inset: -6% auto auto -18%;
+  transform: rotate(-22deg) scaleY(.8);
 }
 
-.glass-atmosphere::after {
-  background:
-    radial-gradient(ellipse 40% 36% at 68% 70%, color-mix(in oklab, var(--color-accord-4) 84%, transparent), transparent),
-    radial-gradient(ellipse 38% 38% at 32% 32%, color-mix(in oklab, var(--color-accent) 49%, transparent), transparent);
-  transform: rotate(17deg);
+.glass-blob-cool {
+  --blob-core: var(--color-accord-5);
+  --blob-edge: color-mix(in oklab, var(--color-accord-5) 75%, var(--color-accent));
+  --drift-x: -23vw;
+  --drift-y: 25vh;
+  inset: 3% -15% auto auto;
+  transform: rotate(18deg) scaleY(1.1);
+}
+
+.glass-blob-warm {
+  --blob-core: var(--color-action);
+  --blob-edge: color-mix(in oklab, var(--color-action) 76%, var(--color-accord-6));
+  --drift-x: -25vw;
+  --drift-y: -24vh;
+  inset: auto -1% -21% auto;
+  transform: rotate(10deg) scaleY(.94);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Counter-rotate the two painted gradients without animating their stops. */
-  .glass-atmosphere::before { animation: glass-drift 28s ease-in-out infinite; }
-  .glass-atmosphere::after { animation: glass-drift 37s -14s ease-in-out infinite reverse; }
-  .glass-atmosphere.paused::before,
-  .glass-atmosphere.paused::after { animation-play-state: paused; }
+  /* Move and stretch the painted blobs without repainting gradient stops. */
+  .glass-blob-accent { animation: glass-drift 14s -2s ease-in-out infinite; }
+  .glass-blob-cool { animation: glass-drift 18.5s -6s ease-in-out infinite reverse; }
+  .glass-blob-warm { animation: glass-drift 16s -10s ease-in-out infinite; }
+  .glass-atmosphere.paused .glass-blob { animation-play-state: paused; }
 }
 
 @keyframes glass-drift {
-  0%, 100% { transform: translate(-6%, -5%) rotate(-21deg) scale(1.05); }
-  25% { transform: translate(9%, -3%) rotate(4deg) scale(1.13); }
-  50% { transform: translate(6%, 9%) rotate(22deg) scale(1.03); }
-  75% { transform: translate(-10%, 4%) rotate(3deg) scale(1.14); }
+  0%, 100% { transform: translate(0, 0) rotate(-22deg) scale(1.05, .83); }
+  35% { transform: translate(var(--drift-x), var(--drift-y)) rotate(22deg) scale(.88, 1.11); }
+  70% {
+    transform: translate(calc(var(--drift-x) * .55), calc(var(--drift-y) * -.45)) rotate(-9deg) scale(1.18, .95);
+  }
 }
 
 .app-shell main { display: flow-root; }

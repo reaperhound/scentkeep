@@ -31,3 +31,67 @@
   .accord-name { font-size: var(--text-md); }
   .accord-row output { font-size: var(--text-sm); }
 }
+
+.accord-palette {
+  --orb-highlight: #fff;
+  --orb-shade: #392537;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-md);
+}
+.palette-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-xs); }
+.palette-heading p, .palette-count { color: var(--color-ink-2); font-size: var(--text-xs); }
+.palette-heading p { margin-top: var(--space-2xs); }
+.palette-swatches {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  row-gap: var(--space-lg);
+  margin: 0;
+  padding: var(--space-md) 0 var(--space-xs);
+  list-style: none;
+}
+.palette-swatches li {
+  display: flex;
+  flex: 0 0 25%;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding-inline: var(--space-2xs);
+  text-align: center;
+}
+.palette-orb, .palette-skeleton i {
+  display: block;
+  width: clamp(46px, 7.2cqi, 82px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.palette-orb {
+  position: relative;
+  margin-bottom: var(--space-sm);
+  border: 1px solid var(--sheet-rim);
+  background:
+    radial-gradient(ellipse at 28% 20%, color-mix(in oklab, var(--orb-highlight) 90%, transparent), transparent 30%),
+    radial-gradient(ellipse at 78% 90%, color-mix(in oklab, var(--orb-highlight) 58%, transparent), transparent 45%),
+    radial-gradient(ellipse at 37% 28%, color-mix(in oklab, var(--accord-fill) 50%, var(--orb-highlight)), var(--accord-fill) 48%, color-mix(in oklab, var(--accord-fill) 65%, var(--orb-shade)) 81%);
+  box-shadow: inset 0 1px 5px var(--glass-rim), inset 0 -2px 5px var(--glass-highlight);
+}
+.palette-orb::after {
+  position: absolute;
+  inset: auto 8% -11%;
+  height: 10%;
+  border-radius: 50%;
+  background: var(--sheet-shadow);
+  content: '';
+}
+.palette-label { font-size: var(--text-sm); font-weight: 650; line-height: 1.2; }
+.palette-swatches strong { color: var(--color-ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.palette-state { margin-block: auto; padding-block: var(--space-lg); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.palette-skeleton { display: flex; gap: var(--space-md); margin-top: var(--space-md); }
+.palette-skeleton i { background: var(--sheet-tile, var(--color-accord-skeleton)); }
+
+@container (max-width: 460px) {
+  .palette-swatches li { flex-basis: 33.333%; }
+}

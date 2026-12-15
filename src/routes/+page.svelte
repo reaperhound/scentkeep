@@ -740,7 +740,11 @@
 </svg>
 
 <div class="app-shell" class:sidebar-collapsed={sidebarCollapsed} class:mobile-sidebar-open={mobileSidebarOpen}>
-  <div class="glass-atmosphere" class:paused={backgroundPaused} aria-hidden="true"></div>
+  <div class="glass-atmosphere" class:paused={backgroundPaused} aria-hidden="true">
+    <div class="glass-blob glass-blob-accent"></div>
+    <div class="glass-blob glass-blob-cool"></div>
+    <div class="glass-blob glass-blob-warm"></div>
+  </div>
   {#if showBackupProgress}
     <div class="background-task" role="status"><span class="save-spinner" aria-hidden="true"></span>Backing up in the background…</div>
   {:else if backupStatus.state === 'error'}

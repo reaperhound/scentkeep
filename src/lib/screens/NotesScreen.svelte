@@ -135,9 +135,34 @@
       {#each pagedNotes as note (note)}
         {@const info = notesByName.get(note.toLocaleLowerCase())}
         {@const usageCount = info?.usageCount ?? 0}
+        {@const categories = info?.categories ?? []}
         {@const imageDraft = imageDrafts[note] ?? ''}
         {@const imageFieldId = `${categorySuggestionsId}-image-${encodeURIComponent(note)}`}
         <article class="note-card">
+          <details class="note-menu">
+            <summary aria-label={`Actions for ${note}`}><span aria-hidden="true">···</span></summary>
+            <div class="note-menu-panel">
+              <div class="note-actions">
+                {#if info?.parfumoUrl}<a class="source-action" href={info.parfumoUrl} target="_blank" rel="noreferrer">View on Parfumo ↗</a>{/if}
+                <button type="button" aria-expanded={editingNote === note} onclick={() => { editingCategories = ''; editingNote = editingNote === note ? '' : note; editedNoteName = note; }}>Rename</button>
+                <button type="button" aria-expanded={editingCategories === note} onclick={() => { if (editingCategories === note) editingCategories = ''; else { editingNote = ''; void editCategories(note, info?.categories ?? []); } }}>Edit categories</button>
+                <button type="button" onclick={() => document.getElementById(imageFieldId)?.focus()}>Image link</button>
+              </div>
+              {#if editingNote === note}
+                <form class="rename-note-form" onsubmit={(event) => { event.preventDefault(); onRename(note); }}><input class="text-input" aria-label={`Rename ${note}`} bind:value={editedNoteName} /><button type="submit" disabled={!editedNoteName.trim()}>Save</button><button type="button" onclick={() => editingNote = ''}>Cancel</button></form>
+              {/if}
+              {#if editingCategories === note}
+                <form class="note-category-form" onsubmit={(event) => { event.preventDefault(); onSaveCategories(note); }}>
+                  <label for={`${categorySuggestionsId}-field`}>Categories, separated by commas</label>
+                  <div class="note-input-wrap"><input class="text-input" id={`${categorySuggestionsId}-field`} role="combobox" aria-autocomplete="list" aria-expanded={showCategorySuggestions} aria-controls={showCategorySuggestions ? categorySuggestionsId : undefined} aria-activedescendant={showCategorySuggestions && categorySuggestions[highlightedCategoryIndex] ? `${categorySuggestionsId}-${highlightedCategoryIndex}` : undefined} autocomplete="off" bind:this={categoryInput} bind:value={categoryDraft} placeholder="Fruits, Green notes" onfocus={(event) => { categoryHasFocus = true; trackCategory(event.currentTarget, true); }} oninput={(event) => trackCategory(event.currentTarget, true)} onclick={(event) => trackCategory(event.currentTarget, true)} onselect={(event) => trackCategory(event.currentTarget)} onkeyup={(event) => trackCategory(event.currentTarget)} onblur={() => { categoryHasFocus = false; closeCategorySuggestions(); }} onkeydown={handleCategoryKeydown} />
+                    {#if showCategorySuggestions}<div id={categorySuggestionsId} class="note-suggestions" role="listbox" aria-label="Saved categories">{#each categorySuggestions as category, index (category.label)}<button type="button" id={`${categorySuggestionsId}-${index}`} role="option" aria-selected={highlightedCategoryIndex === index} class:highlighted={highlightedCategoryIndex === index} tabindex="-1" onpointerdown={(event) => event.preventDefault()} onclick={() => selectCategory(category)}>{category.label}</button>{/each}</div>{/if}</div>
+                  <div><button type="submit">Save categories</button><button type="button" onclick={() => editingCategories = ''}>Cancel</button></div>
+                </form>
+              {/if}
+              <form class="image-link-form" aria-busy={savingImage === note} onsubmit={(event) => { event.preventDefault(); onSetImage(note); }}><label for={imageFieldId}>Image link</label><div class="image-link-field"><input id={imageFieldId} type="url" placeholder={info?.imageUrl || 'https://example.com/note.jpg'} value={imageDraft} disabled={savingImage === note} oninput={(event) => imageDrafts[note] = event.currentTarget.value} /><button type="submit" aria-label="Save image link" title="Save image link" disabled={!!savingImage || !imageDraft.trim()}><NavIcon name="check" size={17} /></button><button type="button" aria-label={imageDraft ? 'Clear image link draft' : 'Remove image link'} title={imageDraft ? 'Clear image link draft' : 'Remove image link'} disabled={!!savingImage || (!imageDraft && !info?.imageUrl)} onclick={() => { if (imageDraft) imageDrafts[note] = ''; else onRemoveImage(note); }}><NavIcon name="close" size={17} /></button></div></form>
+              <button type="button" class="delete-action" onclick={() => onDelete(note)}>Delete note</button>
+            </div>
+          </details>
           <div class="note-portrait">
             {#if info?.imageUrl}
               <AsyncImage src={info.imageUrl} alt="" fallback="notes" loading="lazy" />
@@ -147,13 +172,13 @@
           </div>
           <div class="note-card-body">
             <h2>{note}</h2>
-            <p>Used in {usageCount} {usageCount === 1 ? 'fragrance' : 'fragrances'}</p>
-            {#if info?.categories.length}
-              <div class="note-categories">
-                {#each info.categories as category}<span>{category}</span>{/each}
-              </div>
-            {/if}
-            <div class="note-actions">
+            <p>{usageCount} {usageCount === 1 ? 'fragrance' : 'fragrances'}</p>
+            <div class="note-categories" aria-label="Note categories">
+              {#each categories.slice(0, 2) as category}<span title={category}>{category}</span>{/each}
+              {#if categories.length > 2}<span class="category-overflow" aria-label={`${categories.length - 2} more categories`}>+{categories.length - 2}</span>{/if}
+            </div>
+            <!-- Actions live in the card's overflow menu. -->
+            <div class="note-actions" hidden>
               {#if info?.parfumoUrl}
                 <a class="source-action" href={info.parfumoUrl} target="_blank" rel="noreferrer">
                   <span class="action-icon"><NavIcon name="external" size={18} /></span>
@@ -286,20 +311,59 @@
 
   .notes-grid .note-card {
     position: relative;
+    z-index: 0;
     margin-top: calc(var(--portrait-size) / 2);
     padding: 0 clamp(12px, 1.2vw, 20px) var(--space-lg);
     border: 1px solid var(--glass-rim);
     border-radius: clamp(36px, 4.5vw, 58px);
-    background:
-      radial-gradient(ellipse at top left, var(--note-cyan), transparent 60%),
-      radial-gradient(ellipse at top right, var(--note-lavender), transparent 66%),
-      radial-gradient(ellipse at bottom left, var(--note-pink), transparent 68%),
-      radial-gradient(ellipse at bottom right, var(--note-peach), transparent 62%),
-      var(--color-card);
-    box-shadow: var(--glass-lift);
+    background: transparent;
+    box-shadow: var(--glass-polish), 0 14px 34px color-mix(in oklab, var(--color-shadow) 16%, transparent);
+    min-height: 230px;
   }
 
-  .note-card:has(.note-suggestions) { z-index: 2; }
+  .notes-grid .note-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      linear-gradient(163deg, color-mix(in oklab, var(--glass-highlight) 40%, transparent), transparent 70%),
+      color-mix(in oklab, var(--color-card) 9%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.12);
+    backdrop-filter: blur(20px) saturate(1.12);
+  }
+
+  .note-menu { position: absolute; z-index: 3; top: 14px; right: 14px; }
+  .note-menu > summary { display: grid; place-items: center; width: 42px; height: 36px; border: 1px solid color-mix(in oklab, var(--glass-rim) 82%, white); border-radius: 999px; background: color-mix(in oklab, var(--color-card) 24%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, white 50%, transparent), 0 4px 12px color-mix(in oklab, var(--color-shadow) 12%, transparent); backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35); color: var(--color-ink-2); cursor: pointer; list-style: none; font-size: 1.15rem; font-weight: 800; }
+  .note-menu > summary::-webkit-details-marker { display: none; }
+  .note-menu-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    display: grid;
+    gap: 7px;
+    width: min(260px, calc(100vw - 48px));
+    padding: 11px;
+    border: 1px solid color-mix(in oklab, var(--glass-rim) 78%, white);
+    border-radius: 23px;
+    background:
+      linear-gradient(145deg, color-mix(in oklab, var(--glass-highlight) 35%, transparent), transparent 48%),
+      color-mix(in oklab, var(--color-card) 74%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, white 48%, transparent), 0 18px 42px color-mix(in oklab, var(--color-shadow) 24%, transparent);
+    -webkit-backdrop-filter: blur(44px) saturate(1.1);
+    backdrop-filter: blur(44px) saturate(1.1);
+    text-align: left;
+  }
+  .note-menu-panel .note-actions { display: grid; gap: 4px; margin: 0; }
+  .note-menu-panel .note-actions :is(button, a), .note-menu-panel > .delete-action { display: block; width: 100%; padding: 9px 11px; border: 1px solid color-mix(in oklab, var(--glass-rim) 40%, transparent); border-radius: 13px; background: color-mix(in oklab, var(--color-card) 28%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, white 24%, transparent); color: var(--color-ink); text-align: left; text-decoration: none; font-size: var(--text-sm); font-weight: 650; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .note-menu-panel .note-actions :is(button, a):hover, .note-menu-panel > .delete-action:hover { border-color: var(--glass-rim); }
+  .note-menu-panel .note-actions .action-icon { display: none; }
+  .note-menu-panel .delete-action { color: var(--color-error) !important; }
+  .note-card-body > :is(.note-actions, .rename-note-form, .note-category-form, .image-link-form) { display: none !important; }
+
+  .note-card:has(.note-suggestions), .note-card:has(.note-menu[open]) { z-index: 4; }
 
   .note-portrait {
     position: relative;
@@ -307,33 +371,50 @@
     place-items: center;
     width: var(--portrait-size);
     max-width: 100%;
-    aspect-ratio: 1;
+    min-height: calc(var(--portrait-size) * .72);
     margin: calc(var(--portrait-size) / -2) auto 0;
-    overflow: hidden;
-    border: clamp(4px, .6vw, 7px) solid var(--note-control);
-    border-radius: 50%;
-    background: linear-gradient(145deg, var(--color-card), var(--note-cyan));
-    box-shadow: var(--glass-float), var(--glass-polish);
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     color: var(--color-muted);
   }
 
   .note-portrait :global(img) {
-    width: 90%;
-    height: 90%;
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: var(--portrait-size);
     object-fit: contain;
+    filter: drop-shadow(0 8px 10px color-mix(in oklab, var(--color-shadow) 55%, transparent));
   }
 
-  .notes-grid .note-card-body { padding: var(--space-xs) 0 0; text-align: center; }
-  .notes-grid .note-card-body h2 { font-size: clamp(1.2rem, 1.8vw, 1.5rem); line-height: 1.15; }
-  .note-categories { justify-content: center; margin-top: var(--space-md); }
+  .notes-grid .note-card-body { display: grid; grid-template-rows: minmax(2.3em, auto) 1.25em 38px; align-content: start; padding: var(--space-xs) 0 0; text-align: center; }
+  .notes-grid .note-card-body h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: clamp(1.2rem, 1.8vw, 1.5rem); line-height: 1.15; overflow-wrap: anywhere; }
+  .notes-grid .note-card-body p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-categories { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: 6px; min-width: 0; margin-top: var(--space-2xs); overflow: visible; }
   .notes-grid .note-categories span {
-    max-width: 100%;
-    padding: 6px var(--space-sm);
+    display: inline-block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: min(42%, 120px);
+    overflow: hidden;
+    padding: 4px 10px;
     border-color: var(--glass-rim);
-    background: var(--note-peach);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--color-card) 34%, transparent);
     color: var(--color-ink-2);
-    font-weight: 700;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .notes-grid .note-categories .category-overflow {
+    flex: 0 0 auto;
+    max-width: none;
+    background: color-mix(in oklab, var(--color-card) 54%, transparent);
   }
 
   .note-actions {
@@ -433,7 +514,7 @@
   }
 
   @media (forced-colors: active) {
-    .notes-grid .note-card, .note-portrait, .action-icon, .image-link-field, .image-link-field button {
+    .notes-grid .note-card, .action-icon, .image-link-field, .image-link-field button {
       border-color: CanvasText;
     }
   }

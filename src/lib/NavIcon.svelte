@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'external' | 'tag' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
+  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'chevron-left' | 'chevron-right' | 'external' | 'tag' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
   let { name, size = 20 }: { name: Icon; size?: number } = $props();
 </script>
 
@@ -30,6 +30,10 @@
     <path d="m12 19-7-7 7-7M5 12h14" />
   {:else if name === 'forward'}
     <path d="m12 5 7 7-7 7M5 12h14" />
+  {:else if name === 'chevron-left'}
+    <path d="m14 6-6 6 6 6" />
+  {:else if name === 'chevron-right'}
+    <path d="m10 6 6 6-6 6" />
   {:else if name === 'external'}
     <path d="M7 17 17 7M9 7h8v8" />
   {:else if name === 'tag'}

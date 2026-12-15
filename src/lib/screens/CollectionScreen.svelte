@@ -147,6 +147,20 @@
   const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE)));
   const currentPage = $derived(Math.min(page, pageCount));
   const pagedEntries = $derived(visibleEntries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE));
+  const paginationItems = $derived.by(() => {
+    if (pageCount <= 5) return Array.from({ length: pageCount }, (_, index) => index + 1);
+    if (currentPage <= 2) return [1, 2, 3, 'after', pageCount] as const;
+    if (currentPage >= pageCount - 1) return [1, 'before', pageCount - 2, pageCount - 1, pageCount] as const;
+    return [
+      1,
+      ...(currentPage > 3 ? ['before'] : []),
+      currentPage - 1,
+      currentPage,
+      currentPage + 1,
+      ...(currentPage < pageCount - 2 ? ['after'] : []),
+      pageCount
+    ];
+  });
 
   $effect(() => {
     search;
@@ -223,35 +237,37 @@
         ]} />
       </div>
     {/if}
-    <div class="collection-controls">
-      <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
-      <div class="csv-actions">
-        {#if webdavBackup}<button class="back-button" type="button" disabled={webdavSyncing} onclick={onSync}><NavIcon name="refresh" size={18} /><span>{webdavSyncing ? 'Syncing…' : 'Sync from WebDAV'}</span></button>{/if}
-        <button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button>
-        <button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button>
-        <input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden />
+    <div class="collection-toolbar">
+      <div class="collection-controls">
+        <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
+        <div class="csv-actions">
+          {#if webdavBackup}<button class="back-button collection-sync" type="button" disabled={webdavSyncing} onclick={onSync}><NavIcon name="refresh" size={18} /><span>{webdavSyncing ? 'Syncing…' : 'Sync from WebDAV'}</span></button>{/if}
+          <button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button>
+          <button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button>
+          <input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden />
+        </div>
       </div>
-    </div>
-    <div class="collection-subbar">
-      {#if brandsMode || activeShelf === 'Collection'}
-        <div class="shelf-filters" role="group" aria-label="Filter fragrances">
-          {#each filters as option (option.name)}
-            <button type="button" class:active={filterShelf === option.shelf} aria-pressed={filterShelf === option.shelf} onclick={() => filterShelf = option.shelf}>
-              <NavIcon name={option.icon} size={16} /><span>{option.name}</span>
-              <span class="filter-count">{option.shelf === null ? brandEntries.length : brandEntries.filter((item) => item.shelf === option.shelf).length}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-      <div class="collection-view">
-        <div class="collection-sort">
-          <span class="sort-label">Sort by</span>
-          <SelectMenu label="Sort fragrances" bind:value={sort} options={[...sortOptions]} pill />
-        </div>
-        <span role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
-        <div class="layout-switch" role="group" aria-label="Collection layout">
-          <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
-          <button type="button" class:active={layout === 'list'} aria-label="List view" aria-pressed={layout === 'list'} onclick={() => layout = 'list'}><NavIcon name="list" size={18} /></button>
+      <div class="collection-subbar">
+        {#if brandsMode || activeShelf === 'Collection'}
+          <div class="shelf-filters" role="group" aria-label="Filter fragrances">
+            {#each filters as option (option.name)}
+              <button type="button" class:active={filterShelf === option.shelf} aria-pressed={filterShelf === option.shelf} onclick={() => filterShelf = option.shelf}>
+                <NavIcon name={option.icon} size={16} /><span>{option.name}</span>
+                <span class="filter-count">{option.shelf === null ? brandEntries.length : brandEntries.filter((item) => item.shelf === option.shelf).length}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <div class="collection-view">
+          <div class="collection-sort">
+            <span class="sort-label">Sort by</span>
+            <SelectMenu label="Sort fragrances" bind:value={sort} options={[...sortOptions]} />
+          </div>
+          <span class="collection-result-count" role="status">{visibleEntries.length} {visibleEntries.length === 1 ? 'fragrance' : 'fragrances'}</span>
+          <div class="layout-switch" role="group" aria-label="Collection layout">
+            <button type="button" class:active={layout === 'grid'} aria-label="Grid view" aria-pressed={layout === 'grid'} onclick={() => layout = 'grid'}><NavIcon name="grid" size={18} /></button>
+            <button type="button" class:active={layout === 'list'} aria-label="List view" aria-pressed={layout === 'list'} onclick={() => layout = 'list'}><NavIcon name="list" size={18} /></button>
+          </div>
         </div>
       </div>
     </div>
@@ -272,8 +288,13 @@
           <article class="fragrance-card">
             <div class="fragrance-info">
               <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
-              {#if item.year}<span class="fragrance-year">{item.year}</span>{/if}
-              {#if item.brand}<p class="fragrance-brand">{item.brand}</p>{/if}
+              {#if item.brand || item.year}
+                <div class="fragrance-byline">
+                  {#if item.brand}<span>{item.brand}</span>{/if}
+                  {#if item.brand && item.year}<span aria-hidden="true">·</span>{/if}
+                  {#if item.year}<span class="fragrance-year">{item.year}</span>{/if}
+                </div>
+              {/if}
             </div>
             <div class="fragrance-art" aria-hidden="true">
               {#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={60} />{/if}
@@ -313,12 +334,200 @@
           </article>
         {/each}
       </div>
-      {#if pageCount > 1}<nav class="pagination" aria-label="Fragrance pagination"><span>Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</span><div><button type="button" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>Next</button></div></nav>{/if}
+      {#if pageCount > 1}
+        <nav class="pagination" aria-label="Fragrance pagination">
+          <span class="pagination-summary" aria-live="polite" aria-atomic="true">
+            <strong>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</strong>
+            Fragrances
+          </span>
+          <div class="pagination-controls">
+            <button class="pagination-step" type="button" aria-label="Previous page" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>
+              <NavIcon name="chevron-left" size={14} /> Prev
+            </button>
+            <div class="pagination-pages">
+              {#each paginationItems as item (item)}
+                {#if typeof item === 'number'}
+                  <button type="button" aria-label={`Page ${item}`} aria-current={item === currentPage ? 'page' : undefined} onclick={() => changePage(item)}>{item}</button>
+                {:else}
+                  <span aria-hidden="true">…</span>
+                {/if}
+              {/each}
+            </div>
+            <button class="pagination-step" type="button" disabled={currentPage === pageCount} onclick={() => changePage(currentPage + 1)}>
+              Next <NavIcon name="chevron-right" size={14} />
+            </button>
+          </div>
+        </nav>
+      {/if}
     {/if}
   {/if}
 </div>
 
 <style>
+  .collection-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+    margin-bottom: var(--space-lg);
+    padding: var(--space-sm);
+    border: 1px solid var(--glass-line);
+    border-radius: var(--radius-card);
+    background: var(--glass-hero), var(--glass-panel);
+    box-shadow: var(--glass-polish);
+  }
+  .collection-toolbar .collection-controls {
+    display: grid;
+    grid-template-columns: minmax(200px, 2.1fr) minmax(max-content, 3fr);
+    gap: var(--space-xs);
+    margin: 0;
+  }
+  .collection-toolbar .search-box {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    border-color: var(--glass-line);
+    border-radius: var(--radius-input);
+    background: color-mix(in oklab, var(--glass-panel) 64%, transparent);
+  }
+  .collection-toolbar .search-box input { font-size: var(--text-sm); }
+  .collection-toolbar .csv-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max-content, 1fr);
+    gap: var(--space-xs);
+  }
+  .collection-toolbar .csv-actions button {
+    justify-content: flex-start;
+    min-height: 44px;
+    padding-inline: var(--space-sm);
+    border-radius: var(--radius-input);
+    white-space: nowrap;
+  }
+  .collection-toolbar .collection-subbar {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-xs) var(--space-md);
+    margin: 0;
+    padding: var(--space-xs);
+    border-radius: var(--radius-menu);
+    background: color-mix(in oklab, var(--glass-panel) 76%, transparent);
+    box-shadow: none;
+  }
+  .collection-toolbar .shelf-filters {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .collection-toolbar .shelf-filters button {
+    gap: var(--space-2xs);
+    padding-inline: var(--space-xs);
+    border-radius: var(--radius-input);
+  }
+  .collection-toolbar .shelf-filters button.active .filter-count { color: inherit; }
+  .collection-toolbar .collection-view {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    min-width: 0;
+  }
+  .collection-toolbar .shelf-filters + .collection-view {
+    border-inline-start: 1px solid var(--glass-line);
+    padding-inline-start: var(--space-sm);
+  }
+  .collection-sort { min-width: 0; }
+  .collection-sort :global(.select-trigger) {
+    min-width: min(180px, 100%);
+    border-color: var(--glass-line);
+  }
+  .collection-toolbar .layout-switch {
+    flex-shrink: 0;
+    padding: 3px;
+    border-radius: var(--radius-input);
+    background: var(--color-paper-3);
+  }
+  .collection-toolbar .layout-switch button {
+    min-width: 48px;
+    border-radius: calc(var(--radius-input) - 3px);
+  }
+  .collection-result-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  @media (max-width: 680px) {
+    .collection-toolbar .collection-controls { grid-template-columns: minmax(0, 1fr); }
+    .collection-toolbar .csv-actions {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+    }
+    .collection-toolbar .csv-actions button { justify-content: center; }
+    .collection-toolbar .collection-sync { grid-column: 1 / -1; }
+    .collection-toolbar .collection-view { flex-basis: 100%; flex-wrap: nowrap; }
+    .collection-sort { flex: 1; }
+    .collection-sort :global(.select-trigger) { width: 100%; min-width: 0; }
+    .collection-toolbar .shelf-filters + .collection-view {
+      border-inline-start: 0;
+      padding-inline-start: 0;
+    }
+  }
+  @media (max-width: 360px) {
+    .collection-toolbar .csv-actions button { gap: var(--space-2xs); padding-inline: var(--space-2xs); font-size: var(--text-xs); }
+    .collection-toolbar .layout-switch button { min-width: 40px; }
+  }
+
+  .pagination {
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space-md);
+    padding: 12px 18px;
+    border: 5px solid transparent;
+    border-radius: 18px;
+    background: var(--glass-stage) padding-box, var(--glass-arc) border-box;
+    box-shadow: var(--glass-polish);
+    color: var(--color-ink-2);
+  }
+  .pagination-summary { display: grid; gap: 2px; }
+  .pagination-summary strong { color: var(--color-ink); font-size: 0.875rem; }
+  .pagination > .pagination-controls, .pagination-pages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .pagination > .pagination-controls { gap: 8px; }
+  .pagination-pages span { padding-inline: 5px; }
+  .pagination button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 34px;
+    padding-inline: 7px;
+    border-radius: 11px;
+    color: var(--color-ink-2);
+  }
+  .pagination .pagination-step {
+    padding-inline: 10px;
+    color: var(--color-ink);
+    font-weight: 650;
+  }
+  .pagination .pagination-step:last-child { padding-inline: 16px; }
+  .pagination button[aria-current='page'],
+  .pagination button[aria-current='page']:hover {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-weight: 700;
+  }
+  .pagination button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  @media (max-width: 420px) {
+    .pagination { padding: 10px; }
+    .pagination > .pagination-controls { justify-content: flex-start; gap: 5px; }
+    .pagination .pagination-step, .pagination .pagination-step:last-child { padding-inline: 7px; }
+  }
+
   .brand-selector { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); color: var(--color-ink); }
 
   /* Keep controls above the fragrance title's full-card click target. */

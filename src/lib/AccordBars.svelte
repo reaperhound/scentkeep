@@ -6,11 +6,15 @@
   const colors = Array.from({ length: 7 }, (_, index) => `var(--color-accord-${index + 1})`);
   function categoryColor(key: string) {
     if (/citrus/.test(key)) return 0;
-    if (/wood|moss|herb|green/.test(key)) return 4;
+    if (/wood|moss/.test(key)) return 2;
+    if (/balsam/.test(key)) return 6;
+    if (/herb|green|spic/.test(key)) return 1;
+    if (/orient/.test(key)) return 5;
+    if (/resin/.test(key)) return 2;
+    if (/incense/.test(key)) return 3;
     if (/musk|amber|animal/.test(key)) return 3;
-    if (/spic/.test(key)) return 5;
     if (/flor|violet/.test(key)) return 2;
-    if (/aquatic|marine|fresh/.test(key)) return 1;
+    if (/aquatic|marine|fresh/.test(key)) return 4;
     if (/textile|cotton/.test(key)) return 6;
     return [...key].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0) % colors.length;
   }
@@ -31,40 +35,35 @@
   });
 </script>
 
-<section class="detail-section accord-section" aria-labelledby="main-accords-title">
-  <header class="accord-heading">
-    <h2 id="main-accords-title">Main accords</h2>
-    <p id="main-accords-description">Relative strength estimated from the categories assigned to each note.</p>
+<section class="accord-palette fragrance-glass" aria-labelledby="main-accords-title">
+  <header class="palette-heading">
+    <div>
+      <h2 id="main-accords-title">Main accords</h2>
+      <p id="main-accords-description" title="Estimated from the categories assigned to each note">Relative strength</p>
+    </div>
+    {#if !loading && !error && accords.length}
+      <span class="palette-count">{accords.length} {accords.length === 1 ? 'accord' : 'accords'}</span>
+    {/if}
   </header>
 
   {#if loading}
-    <div class="accord-state" role="status">
+    <div class="palette-state" role="status">
       <span>Calculating accords…</span>
-      <div class="accord-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="palette-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
     </div>
   {:else if error}
-    <p class="accord-state accord-state-error" role="alert">Could not calculate accords: {error}</p>
+    <p class="palette-state accord-state-error" role="alert">Could not calculate accords: {error}</p>
   {:else if accords.length}
-    <ol class="accord-list" aria-describedby="main-accords-description">
+    <ol class="palette-swatches" aria-describedby="main-accords-description">
       {#each accords as accord, index}
-        <li class="accord-row" style:--accord-fill={accordColors[index]} title={`Contributing notes: ${accord.contributingNotes.join(', ')}`}>
-          <div
-            class="accord-meter"
-            role="meter"
-            aria-label={accord.label}
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow={accord.relativeStrength}
-            aria-valuetext={`${accord.relativeStrength}% relative strength`}
-          >
-            <span class="accord-fill" style={`--accord-value: ${accord.relativeStrength}%`} aria-hidden="true"></span>
-            <span class="accord-name">{accord.label}</span>
-          </div>
-          <output aria-label={`${accord.label} relative strength`}>{accord.relativeStrength}%</output>
+        <li style:--accord-fill={accordColors[index]} title={`Contributing notes: ${accord.contributingNotes.join(', ')}`}>
+          <span class="palette-orb" aria-hidden="true"></span>
+          <span class="palette-label">{accord.label}</span>
+          <strong>{accord.relativeStrength}%</strong>
         </li>
       {/each}
     </ol>
   {:else}
-    <p class="accord-state">Add categories to this fragrance’s notes to generate its accord profile.</p>
+    <p class="palette-state">Add categories to this fragrance’s notes to generate its accord profile.</p>
   {/if}
 </section>
