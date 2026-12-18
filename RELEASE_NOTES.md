@@ -1,5 +1,6 @@
 ## Changelog
 
-- Removed the blur and bottle shadow that made fragrance names and bottle images look fuzzy in the grid. Cards retain their translucent background and glass rim.
+- WebDAV backups now include saved references, their notes, tags, and thumbnails.
+- Sync from WebDAV imports missing references alongside fragrances and perfume notes while preserving existing local references.
 
 Download the package for your operating system below. Linux packages are available for Arch (.pkg.tar.zst), Debian (.deb), and Fedora (.rpm), plus a portable AppImage.
