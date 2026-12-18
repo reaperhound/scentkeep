@@ -430,7 +430,7 @@
       backupDialogOpen = false;
       success = webdavBackup.needsSync
         ? 'WebDAV connected. Sync from WebDAV on the collection page before making changes.'
-        : 'WebDAV connected. CSV backups will upload after changes.';
+        : 'WebDAV connected. Backups will upload after changes.';
       error = '';
     } catch (e) { error = `Could not connect WebDAV backup: ${String(e)}`; }
     finally { webdavBusy = false; }
@@ -454,7 +454,7 @@
       const report = await backend.syncFromWebdav();
       if (webdavBackup) webdavBackup = { ...webdavBackup, needsSync: false };
       await refreshNotesAndFragrances();
-      success = `Synced from WebDAV: ${report.fragrancesAdded} fragrances and ${report.notesAdded} notes added; ${report.fragrancesUpdated} fragrances and ${report.notesUpdated} notes updated.`;
+      success = `Synced from WebDAV. Added ${report.fragrancesAdded} fragrances, ${report.notesAdded} notes, and ${report.referencesAdded} references. Updated ${report.fragrancesUpdated} fragrances and ${report.notesUpdated} notes.`;
     } catch (e) { error = `Could not sync from WebDAV: ${String(e)}`; }
     finally { webdavSyncing = false; }
   }

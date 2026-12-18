@@ -1,6 +1,6 @@
+use super::*;
 #[cfg(target_os = "android")]
 use keyring_android as keyring;
-use super::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -17,6 +17,29 @@ static BACKUP_QUEUE: Mutex<BackupQueue> = Mutex::new(BackupQueue {
 });
 const WEBDAV_SERVICE: &str = "com.scentkeep.app.webdav";
 const WEBDAV_USER: &str = "backup";
+const REFERENCES_BACKUP: &str = "scentkeep-references.json";
+
+#[derive(Clone, Copy)]
+enum BackupKind {
+    Collection,
+    References,
+}
+
+impl BackupKind {
+    fn pending_path(self, app: &tauri::AppHandle) -> Result<PathBuf, String> {
+        let name = match self {
+            Self::Collection => "backup-pending",
+            Self::References => "references-backup-pending",
+        };
+        Ok(app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?
+            .join(name))
+    }
+}
+
+const BACKUP_KINDS: [BackupKind; 2] = [BackupKind::Collection, BackupKind::References];
 
 struct BackupQueue {
     revision: u64,
@@ -58,14 +81,6 @@ fn queue_status(queue: &BackupQueue) -> BackupStatus {
     }
 }
 
-fn pending_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?
-        .join("backup-pending"))
-}
-
 fn emit_status(app: &tauri::AppHandle, status: BackupStatus) {
     let _ = app.emit("backup-status", status);
 }
@@ -78,12 +93,22 @@ pub(super) fn backup_status() -> Result<BackupStatus, String> {
 
 #[tauri::command]
 pub(super) fn retry_backup(app: tauri::AppHandle) -> Result<(), String> {
-    after_change(&app)
+    if has_pending_backup(&app) {
+        enqueue_backups(&app, None)
+    } else {
+        after_change(&app)
+    }
+}
+
+fn has_pending_backup(app: &tauri::AppHandle) -> bool {
+    BACKUP_KINDS
+        .iter()
+        .any(|kind| kind.pending_path(app).is_ok_and(|path| path.exists()))
 }
 
 pub(super) fn resume_backups(app: &tauri::AppHandle) {
-    if pending_path(app).is_ok_and(|path| path.exists()) {
-        if let Err(error) = after_change(app) {
+    if has_pending_backup(app) {
+        if let Err(error) = enqueue_backups(app, None) {
             if let Ok(mut queue) = BACKUP_QUEUE.lock() {
                 queue.error = Some(error);
                 emit_status(app, queue_status(&queue));
@@ -168,13 +193,7 @@ pub(super) fn set_webdav_backup(
     let _guard = BACKUP_LOCK.lock().map_err(|e| e.to_string())?;
     // A second installation must not replace an existing shared backup with its local data.
     if read_webdav(&config, &password)?.is_none() {
-        let conn = database(&app)?;
-        upload_webdav(
-            &config,
-            &password,
-            csv_io::fragrance_csv(&conn)?,
-            csv_io::note_csv(&conn)?,
-        )?;
+        upload_collection(&app, &config, &password)?;
     } else {
         config.needs_sync = true;
     }
@@ -189,6 +208,9 @@ pub(super) fn set_webdav_backup(
         serde_json::to_vec(&config).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    if !config.needs_sync && BackupKind::References.pending_path(&app)?.exists() {
+        enqueue_backups(&app, None)?;
+    }
     Ok(config)
 }
 
@@ -207,23 +229,40 @@ pub(super) fn disconnect_webdav_backup(app: tauri::AppHandle) -> Result<(), Stri
     Ok(())
 }
 
+fn upload_collection(
+    app: &tauri::AppHandle,
+    config: &WebdavBackup,
+    password: &str,
+) -> Result<(), String> {
+    let conn = database(app)?;
+    let csv = "text/csv; charset=utf-8";
+    upload_webdav(
+        config,
+        password,
+        [
+            (
+                "scentkeep-fragrances.csv",
+                csv,
+                csv_io::fragrance_csv(&conn)?,
+            ),
+            ("scentkeep-notes.csv", csv, csv_io::note_csv(&conn)?),
+        ],
+    )
+}
+
 fn upload_webdav(
     config: &WebdavBackup,
     password: &str,
-    fragrances: String,
-    notes: String,
+    files: impl IntoIterator<Item = (&'static str, &'static str, String)>,
 ) -> Result<(), String> {
     let base = webdav_url(&config.url)?;
     let client = webdav_client()?;
-    for (name, content) in [
-        ("scentkeep-fragrances.csv", fragrances),
-        ("scentkeep-notes.csv", notes),
-    ] {
+    for (name, content_type, content) in files {
         let destination = base.join(name).map_err(|e| e.to_string())?;
         let response = client
             .put(destination)
             .basic_auth(&config.username, Some(password))
-            .header(reqwest::header::CONTENT_TYPE, "text/csv; charset=utf-8")
+            .header(reqwest::header::CONTENT_TYPE, content_type)
             .body(content)
             .send()
             .map_err(|e| format!("WebDAV upload of {name} failed: {e}"))?;
@@ -245,11 +284,15 @@ fn webdav_client() -> Result<reqwest::blocking::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-fn read_webdav(config: &WebdavBackup, password: &str) -> Result<Option<(String, String)>, String> {
+struct WebdavFiles {
+    collection: Option<(String, String)>,
+    references: Option<String>,
+}
+
+fn read_webdav(config: &WebdavBackup, password: &str) -> Result<Option<WebdavFiles>, String> {
     let base = webdav_url(&config.url)?;
     let client = webdav_client()?;
-    let mut files = Vec::new();
-    for name in ["scentkeep-fragrances.csv", "scentkeep-notes.csv"] {
+    let download = |name| {
         let destination = base.join(name).map_err(|e| e.to_string())?;
         let response = client
             .get(destination)
@@ -257,37 +300,50 @@ fn read_webdav(config: &WebdavBackup, password: &str) -> Result<Option<(String, 
             .send()
             .map_err(|e| format!("Could not read {name} from WebDAV: {e}"))?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
-            files.push(None);
+            Ok(None)
         } else if response.status().is_success() {
-            files.push(Some(
-                response
-                    .text()
-                    .map_err(|e| format!("Could not read {name}: {e}"))?,
-            ));
+            response
+                .text()
+                .map(Some)
+                .map_err(|e| format!("Could not read {name}: {e}"))
         } else {
-            return Err(format!(
+            Err(format!(
                 "Could not read {name} from WebDAV: HTTP {}",
                 response.status()
-            ));
+            ))
         }
-    }
-    match (files.remove(0), files.remove(0)) {
-        (None, None) => Ok(None),
-        (Some(fragrances), Some(notes)) => Ok(Some((fragrances, notes))),
-        _ => Err("The WebDAV folder contains only one Scentkeep backup file; both CSV files are required".into()),
-    }
+    };
+    let collection = match (download("scentkeep-fragrances.csv")?, download("scentkeep-notes.csv")?) {
+        (None, None) => None,
+        (Some(fragrances), Some(notes)) => Some((fragrances, notes)),
+        _ => return Err("The WebDAV folder contains only one Scentkeep CSV backup file; both CSV files are required".into()),
+    };
+    let references = download(REFERENCES_BACKUP)?;
+    Ok(
+        (collection.is_some() || references.is_some()).then_some(WebdavFiles {
+            collection,
+            references,
+        }),
+    )
 }
 
 #[tauri::command]
 pub(super) fn sync_from_webdav(app: tauri::AppHandle) -> Result<csv_io::SyncReport, String> {
-    let mut config = configured_webdav(&app)?.ok_or("Connect WebDAV in Settings first")?;
     let _guard = BACKUP_LOCK.lock().map_err(|e| e.to_string())?;
+    let mut config = configured_webdav(&app)?.ok_or("Connect WebDAV in Settings first")?;
     let password = webdav_entry()?
         .get_password()
         .map_err(|e| format!("Could not read the WebDAV password from the system keyring: {e}"))?;
-    let (fragrances, notes) = read_webdav(&config, &password)?
-        .ok_or("No Scentkeep CSV backups were found in this WebDAV folder")?;
-    let report = csv_io::sync_backup(&mut database(&app)?, &fragrances, &notes)?;
+    let files = read_webdav(&config, &password)?
+        .ok_or("No Scentkeep backups were found in this WebDAV folder")?;
+    let report = csv_io::sync_backup(
+        &mut database(&app)?,
+        files
+            .collection
+            .as_ref()
+            .map(|(fragrances, notes)| (fragrances.as_str(), notes.as_str())),
+        files.references.as_deref(),
+    )?;
     if config.needs_sync {
         config.needs_sync = false;
         std::fs::write(
@@ -347,13 +403,26 @@ pub(super) fn after_change(app: &tauri::AppHandle) -> Result<(), String> {
     if !has_local && !has_webdav {
         return Ok(());
     }
+    enqueue_backups(app, Some(BackupKind::Collection))
+}
+
+pub(super) fn after_reference_change(app: &tauri::AppHandle) -> Result<(), String> {
+    if configured_webdav(app)?.is_some() {
+        enqueue_backups(app, Some(BackupKind::References))?;
+    }
+    Ok(())
+}
+
+fn enqueue_backups(app: &tauri::AppHandle, kind: Option<BackupKind>) -> Result<(), String> {
     let mut queue = BACKUP_QUEUE.lock().map_err(|error| error.to_string())?;
-    let path = pending_path(app)?;
-    std::fs::create_dir_all(path.parent().ok_or("Invalid backup status path")?)
-        .map_err(|error| error.to_string())?;
-    std::fs::write(&path, b"pending").map_err(|error| {
-        format!("Your change was saved, but backups could not be queued: {error}")
-    })?;
+    if let Some(kind) = kind {
+        let path = kind.pending_path(app)?;
+        std::fs::create_dir_all(path.parent().ok_or("Invalid backup status path")?)
+            .map_err(|error| error.to_string())?;
+        std::fs::write(&path, b"pending").map_err(|error| {
+            format!("Your change was saved, but backups could not be queued: {error}")
+        })?;
+    }
     let start_worker = queue.enqueue();
     let status = queue_status(&queue);
     drop(queue);
@@ -394,7 +463,7 @@ fn run_backup_queue(app: tauri::AppHandle) {
                 error: None,
             },
         );
-        let result = perform_backups(&app);
+        let results = BACKUP_KINDS.map(|kind| run_pending_backup(&app, kind));
         let mut queue = match BACKUP_QUEUE.lock() {
             Ok(queue) => queue,
             Err(_) => return,
@@ -403,21 +472,61 @@ fn run_backup_queue(app: tauri::AppHandle) {
             queue.pending = true;
             continue;
         }
-        let result = result.and_then(|()| {
-            let path = pending_path(&app)?;
-            if path.exists() {
-                std::fs::remove_file(path).map_err(|error| error.to_string())?;
+        let mut errors = Vec::new();
+        for result in results {
+            match result {
+                Ok(Some(path)) => {
+                    if let Err(error) = std::fs::remove_file(path) {
+                        errors.push(error.to_string());
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => errors.push(error),
             }
-            Ok(())
-        });
+        }
         queue.running = false;
-        queue.pending = result.is_err();
-        queue.error = result.err();
+        queue.pending = !errors.is_empty();
+        queue.error = queue.pending.then(|| errors.join("; "));
         let status = queue_status(&queue);
         drop(queue);
         emit_status(&app, status);
         return;
     }
+}
+
+fn run_pending_backup(app: &tauri::AppHandle, kind: BackupKind) -> Result<Option<PathBuf>, String> {
+    let path = kind.pending_path(app)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    match kind {
+        BackupKind::Collection => perform_backups(app)?,
+        BackupKind::References => {
+            if !backup_references(app)
+                .map_err(|error| format!("WebDAV references backup failed: {error}"))?
+            {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(path))
+}
+
+fn backup_references(app: &tauri::AppHandle) -> Result<bool, String> {
+    let _guard = BACKUP_LOCK.lock().map_err(|error| error.to_string())?;
+    let Some(config) = configured_webdav(app)?.filter(|config| !config.needs_sync) else {
+        return Ok(false);
+    };
+    let password = webdav_entry()?.get_password().map_err(|error| {
+        format!("Could not read the WebDAV password from the system keyring: {error}")
+    })?;
+    let snapshot = references::backup_json(&database(app)?)?;
+    upload_webdav(
+        &config,
+        &password,
+        [(REFERENCES_BACKUP, "application/json", snapshot)],
+    )?;
+    Ok(true)
 }
 
 fn perform_backups(app: &tauri::AppHandle) -> Result<(), String> {
@@ -434,13 +543,7 @@ fn perform_backups(app: &tauri::AppHandle) -> Result<(), String> {
                 let password = webdav_entry()?.get_password().map_err(|e| {
                     format!("Could not read the WebDAV password from the system keyring: {e}")
                 })?;
-                let conn = database(app)?;
-                upload_webdav(
-                    &config,
-                    &password,
-                    csv_io::fragrance_csv(&conn)?,
-                    csv_io::note_csv(&conn)?,
-                )
+                upload_collection(app, &config, &password)
             })();
             if let Err(error) = result {
                 errors.push(format!("WebDAV backup failed: {error}"));

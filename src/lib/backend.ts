@@ -77,7 +77,7 @@ export type ParfumoFragranceDraft = Pick<Fragrance, 'name' | 'brand' | 'audience
 export type CsvImportReport = { imported: number; duplicates: string[] };
 export type ParfumoStatus = { connected: boolean; cookieCount: number };
 export type WebdavBackup = { url: string; username: string; needsSync: boolean };
-export type WebdavSyncReport = { fragrancesAdded: number; fragrancesUpdated: number; notesAdded: number; notesUpdated: number };
+export type WebdavSyncReport = { fragrancesAdded: number; fragrancesUpdated: number; notesAdded: number; notesUpdated: number; referencesAdded: number };
 export type BackupStatus = { state: 'idle' | 'queued' | 'running' | 'error'; error: string | null };
 
 export const backend = {

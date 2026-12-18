@@ -40,6 +40,7 @@ pub(super) struct SyncReport {
     fragrances_updated: usize,
     notes_added: usize,
     notes_updated: usize,
+    references_added: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -361,12 +362,15 @@ fn import_notes(conn: &mut Connection, content: &str) -> Result<ImportReport, St
 
 pub(super) fn sync_backup(
     conn: &mut Connection,
-    fragrances_csv: &str,
-    notes_csv: &str,
+    collection: Option<(&str, &str)>,
+    references_json: Option<&str>,
 ) -> Result<SyncReport, String> {
-    // Validate both files before changing either table.
-    let fragrances = parse_fragrances(fragrances_csv)?;
-    let notes = parse_notes(notes_csv)?;
+    let (fragrances, notes) = match collection {
+        Some((fragrances_csv, notes_csv)) => {
+            (parse_fragrances(fragrances_csv)?, parse_notes(notes_csv)?)
+        }
+        None => Default::default(),
+    };
     let transaction = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
@@ -397,6 +401,7 @@ pub(super) fn sync_backup(
         fragrances_updated: 0,
         notes_added: 0,
         notes_updated: 0,
+        references_added: 0,
     };
     for (_, fragrance) in fragrances {
         let key = (
@@ -449,6 +454,10 @@ pub(super) fn sync_backup(
                 params![note.name.trim(), note.image_url.trim(), note.parfumo_url.trim(), if note.categories.trim().is_empty() { "[]" } else { note.categories.trim() }]).map_err(|e| e.to_string())?;
             report.notes_updated += 1;
         }
+    }
+    if let Some(json) = references_json {
+        report.references_added = references::merge_backup(&transaction, json)
+            .map_err(|error| format!("Could not import the References backup: {error}"))?;
     }
     transaction.commit().map_err(|e| e.to_string())?;
     Ok(report)
@@ -517,6 +526,9 @@ mod tests {
             layer TEXT NOT NULL CHECK (layer IN ('top', 'heart', 'base')),
             position INTEGER NOT NULL,
             PRIMARY KEY (fragrance_id, layer, position)
+        ); CREATE TABLE saved_references (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, url TEXT NOT NULL,
+            note TEXT NOT NULL, thumbnail TEXT NOT NULL, tags TEXT NOT NULL
         );").unwrap();
         conn
     }
@@ -598,8 +610,11 @@ mod tests {
         let mut target = test_db();
         sync_backup(
             &mut target,
-            &fragrance_csv(&source).unwrap(),
-            &note_csv(&source).unwrap(),
+            Some((
+                &fragrance_csv(&source).unwrap(),
+                &note_csv(&source).unwrap(),
+            )),
+            None,
         )
         .unwrap();
         source
@@ -611,8 +626,11 @@ mod tests {
         source.execute("UPDATE note_images SET image_data_url = 'https://example.com/new.png' WHERE name = 'Rose'", []).unwrap();
         let report = sync_backup(
             &mut target,
-            &fragrance_csv(&source).unwrap(),
-            &note_csv(&source).unwrap(),
+            Some((
+                &fragrance_csv(&source).unwrap(),
+                &note_csv(&source).unwrap(),
+            )),
+            None,
         )
         .unwrap();
         assert_eq!(report.fragrances_updated, 1);
@@ -622,11 +640,66 @@ mod tests {
         assert!(
             sync_backup(
                 &mut target,
-                &fragrance_csv(&source).unwrap(),
-                "name,image_url\nRose,not-a-url\n"
+                Some((
+                    &fragrance_csv(&source).unwrap(),
+                    "name,image_url\nRose,not-a-url\n"
+                )),
+                None,
             )
             .is_err()
         );
         assert_eq!(load_fragrances(&target).unwrap()[0].description, "Updated");
+    }
+
+    #[test]
+    fn webdav_sync_imports_references_without_overwriting_local_ids() {
+        let mut target = test_db();
+        target.execute(
+            "INSERT INTO saved_references VALUES (1, 'Local', 'https://example.com/', '', '', '[]')",
+            [],
+        ).unwrap();
+        let remote = serde_json::json!([{
+            "id": 1,
+            "title": "Remote",
+            "url": "https://example.com/",
+            "note": "A review",
+            "thumbnail": "https://example.com/image.jpg",
+            "tags": ["Reviews"]
+        }]);
+        let json = remote.to_string();
+
+        assert_eq!(
+            sync_backup(&mut target, None, Some(&json))
+                .unwrap()
+                .references_added,
+            1
+        );
+        assert_eq!(
+            sync_backup(&mut target, None, Some(&json))
+                .unwrap()
+                .references_added,
+            0
+        );
+        assert_eq!(
+            sync_backup(&mut target, None, Some("[]"))
+                .unwrap()
+                .references_added,
+            0
+        );
+        let saved: serde_json::Value =
+            serde_json::from_str(&references::backup_json(&target).unwrap()).unwrap();
+        let mut imported = remote[0].clone();
+        imported["id"] = 2.into();
+        assert_eq!(saved[0], imported);
+        assert_eq!(saved[1]["title"], "Local");
+    }
+
+    #[test]
+    fn invalid_references_backup_rolls_back_the_collection_import() {
+        let mut target = test_db();
+        let fragrances = fragrance_csv(&target).unwrap();
+        let notes = "name,image_url\nRose,https://example.com/rose.png\n";
+        assert!(sync_backup(&mut target, Some((&fragrances, notes)), Some("invalid")).is_err());
+        assert!(!note_csv(&target).unwrap().contains("Rose"));
     }
 }

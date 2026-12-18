@@ -1,9 +1,9 @@
-use rusqlite::params;
+use rusqlite::{Connection, Transaction, params};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use url::Url;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReferenceDraft {
     title: String,
@@ -13,7 +13,7 @@ pub(crate) struct ReferenceDraft {
     tags: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Reference {
     id: i64,
     #[serde(flatten)]
@@ -26,7 +26,38 @@ fn web_url(value: &str) -> bool {
 
 #[tauri::command]
 pub(crate) fn list_references(app: tauri::AppHandle) -> Result<Vec<Reference>, String> {
-    let conn = super::database(&app)?;
+    load_references(&super::database(&app)?)
+}
+
+pub(super) fn backup_json(conn: &Connection) -> Result<String, String> {
+    serde_json::to_string(&load_references(conn)?).map_err(|error| error.to_string())
+}
+
+pub(super) fn merge_backup(transaction: &Transaction<'_>, json: &str) -> Result<usize, String> {
+    let incoming: Vec<Reference> = serde_json::from_str(json).map_err(|error| error.to_string())?;
+    let mut local_counts = HashMap::new();
+    for reference in load_references(transaction)? {
+        *local_counts.entry(reference.draft).or_insert(0usize) += 1;
+    }
+    let mut added = 0;
+    // Snapshots are newest first. Insert older entries first to preserve that order.
+    for mut reference in incoming.into_iter().rev() {
+        reference.draft.normalize()?;
+        // Numeric IDs are assigned by each installation. Match the saved content.
+        if let Some(count) = local_counts
+            .get_mut(&reference.draft)
+            .filter(|count| **count > 0)
+        {
+            *count -= 1;
+        } else {
+            insert_reference(transaction, &reference.draft)?;
+            added += 1;
+        }
+    }
+    Ok(added)
+}
+
+fn load_references(conn: &Connection) -> Result<Vec<Reference>, String> {
     let mut statement = conn
         .prepare(
             "SELECT id, title, url, note, thumbnail, tags FROM saved_references ORDER BY id DESC",
@@ -61,41 +92,57 @@ pub(crate) fn list_references(app: tauri::AppHandle) -> Result<Vec<Reference>, S
     .collect()
 }
 
+impl ReferenceDraft {
+    fn normalize(&mut self) -> Result<(), String> {
+        self.title = self.title.trim().to_owned();
+        self.url = self.url.trim().to_owned();
+        self.note = self.note.trim().to_owned();
+        self.thumbnail = self.thumbnail.trim().to_owned();
+        if self.title.is_empty() {
+            return Err("Enter a title.".into());
+        }
+        if !web_url(&self.url) {
+            return Err("Enter a valid web link.".into());
+        }
+        if !self.thumbnail.is_empty()
+            && super::validate_image_url(&self.thumbnail).is_err()
+            && !(self.thumbnail.starts_with("data:image/jpeg;base64,")
+                && self.thumbnail.len() <= 512_000)
+        {
+            return Err("Choose an image or enter a valid image link.".into());
+        }
+
+        let mut seen = HashSet::new();
+        self.tags = self
+            .tags
+            .iter()
+            .map(|tag| tag.trim())
+            .filter(|tag| !tag.is_empty() && seen.insert(tag.to_lowercase()))
+            .map(str::to_owned)
+            .collect();
+        Ok(())
+    }
+}
+
+fn insert_reference(conn: &Connection, draft: &ReferenceDraft) -> Result<i64, String> {
+    let tags = serde_json::to_string(&draft.tags).map_err(|error| error.to_string())?;
+    conn.execute(
+        "INSERT INTO saved_references (title, url, note, thumbnail, tags) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![draft.title, draft.url, draft.note, draft.thumbnail, tags],
+    ).map_err(|error| error.to_string())?;
+    Ok(conn.last_insert_rowid())
+}
+
 #[tauri::command]
 pub(crate) fn save_reference(
     app: tauri::AppHandle,
     id: Option<i64>,
     mut draft: ReferenceDraft,
 ) -> Result<Reference, String> {
-    draft.title = draft.title.trim().to_owned();
-    draft.url = draft.url.trim().to_owned();
-    draft.note = draft.note.trim().to_owned();
-    draft.thumbnail = draft.thumbnail.trim().to_owned();
-    if draft.title.is_empty() {
-        return Err("Enter a title.".into());
-    }
-    if !web_url(&draft.url) {
-        return Err("Enter a valid web link.".into());
-    }
-    if !draft.thumbnail.is_empty()
-        && super::validate_image_url(&draft.thumbnail).is_err()
-        && !(draft.thumbnail.starts_with("data:image/jpeg;base64,")
-            && draft.thumbnail.len() <= 512_000)
-    {
-        return Err("Choose an image or enter a valid image link.".into());
-    }
-
-    let mut seen = HashSet::new();
-    draft.tags = draft
-        .tags
-        .iter()
-        .map(|tag| tag.trim())
-        .filter(|tag| !tag.is_empty() && seen.insert(tag.to_lowercase()))
-        .map(str::to_owned)
-        .collect();
-    let tags = serde_json::to_string(&draft.tags).map_err(|error| error.to_string())?;
+    draft.normalize()?;
     let conn = super::database(&app)?;
     let id = if let Some(id) = id {
+        let tags = serde_json::to_string(&draft.tags).map_err(|error| error.to_string())?;
         let updated = conn.execute(
             "UPDATE saved_references SET title = ?1, url = ?2, note = ?3, thumbnail = ?4, tags = ?5 WHERE id = ?6",
             params![draft.title, draft.url, draft.note, draft.thumbnail, tags, id],
@@ -105,19 +152,65 @@ pub(crate) fn save_reference(
         }
         id
     } else {
-        conn.execute(
-            "INSERT INTO saved_references (title, url, note, thumbnail, tags) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![draft.title, draft.url, draft.note, draft.thumbnail, tags],
-        ).map_err(|error| error.to_string())?;
-        conn.last_insert_rowid()
+        insert_reference(&conn, &draft)?
     };
+    super::backup::after_reference_change(&app)?;
     Ok(Reference { id, draft })
 }
 
 #[tauri::command]
 pub(crate) fn delete_reference(app: tauri::AppHandle, id: i64) -> Result<(), String> {
-    super::database(&app)?
+    let deleted = super::database(&app)?
         .execute("DELETE FROM saved_references WHERE id = ?1", [id])
         .map_err(|error| error.to_string())?;
+    if deleted > 0 {
+        super::backup::after_reference_change(&app)?;
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn backup_reflects_reference_edits_and_deletion_of_the_last_row() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE saved_references (
+                id INTEGER PRIMARY KEY, title TEXT, url TEXT, note TEXT, thumbnail TEXT, tags TEXT
+            );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO saved_references VALUES (1, ?1, ?2, ?3, ?4, ?5)",
+            params![
+                "Original title",
+                "https://example.com/",
+                "Reference note",
+                "data:image/jpeg;base64,dGVzdA==",
+                r#"["review","video"]"#,
+            ],
+        )
+        .unwrap();
+        conn.execute("UPDATE saved_references SET title = 'Edited title'", [])
+            .unwrap();
+
+        let backup: Value = serde_json::from_str(&backup_json(&conn).unwrap()).unwrap();
+        assert_eq!(
+            backup,
+            json!([{
+                "id": 1,
+                "title": "Edited title",
+                "url": "https://example.com/",
+                "note": "Reference note",
+                "thumbnail": "data:image/jpeg;base64,dGVzdA==",
+                "tags": ["review", "video"],
+            }])
+        );
+
+        conn.execute("DELETE FROM saved_references", []).unwrap();
+        assert_eq!(backup_json(&conn).unwrap(), "[]");
+    }
 }
