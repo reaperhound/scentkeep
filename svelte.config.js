@@ -8,6 +8,12 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
   preprocess: vitePreprocess(),
+  vitePlugin: {
+    dynamicCompileOptions({ environment }) {
+      // Dev requests can reach a virtual stylesheet before Vite has compiled its component.
+      if (environment.mode === "dev") return { css: "injected" };
+    },
+  },
   kit: {
     adapter: adapter({
       fallback: "index.html",

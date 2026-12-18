@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import AsyncImage from '$lib/AsyncImage.svelte';
-  import { backend, type CategorySuggestion, type CsvImportReport, type NoteImage, type ParfumoNote, type ParfumoStatus } from '$lib/backend';
+  import { backend, type CategorySuggestion, type CsvImportReport, type NoteImage, type NoteMetadataProgress, type ParfumoNote, type ParfumoStatus } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
 
   let {
@@ -10,22 +10,23 @@
     highlightedResult = $bindable(), searching, searchError, savingResult, status,
     editingNote = $bindable(), editedNoteName = $bindable(), savingImage,
     imageDrafts = $bindable(), editingCategories = $bindable(), categoryDraft = $bindable(),
-    refreshingMetadata, success, error, csvReport, csvBusy, listElement = $bindable(),
+    refreshingMetadata, metadataProgress, success, error, csvReport, csvBusy, listElement = $bindable(),
     onImport, onExport, onCreate, onResultKeydown, onSelectResult, onRefreshMetadata,
-    onStartFragrance, onRename, onDelete, onSaveCategories, onSetImage, onRemoveImage, onChangePage
+    onStartFragrance, onRename, onDelete, onSaveCategories, onSetImage, onRemoveImage, onChangePage, onOpenNote
   }: {
     notes: string[]; visibleNotes: string[]; pagedNotes: string[]; notesByName: Map<string, NoteImage>;
     page: number; pageCount: number; pageSize: number; search: string; newNoteName: string;
     results: ParfumoNote[]; resultsOpen: boolean; highlightedResult: number; searching: boolean;
     searchError: string; savingResult: boolean; status: ParfumoStatus | null;
     editingNote: string; editedNoteName: string; savingImage: string; imageDrafts: Record<string, string>;
-    editingCategories: string; categoryDraft: string; refreshingMetadata: boolean; success: string; error: string;
+    editingCategories: string; categoryDraft: string; refreshingMetadata: 'missing' | 'existing' | null; success: string; error: string;
+    metadataProgress: NoteMetadataProgress | null;
     csvReport: { kind: 'fragrances' | 'notes'; result: CsvImportReport } | null; csvBusy: boolean;
     listElement: HTMLDivElement | undefined; onImport: (event: Event) => void; onExport: () => void;
     onCreate: () => void; onResultKeydown: (event: KeyboardEvent) => void; onSelectResult: (note: ParfumoNote) => void;
-    onRefreshMetadata: () => void; onStartFragrance: () => void; onRename: (note: string) => void;
+    onRefreshMetadata: (scope: 'missing' | 'existing') => void; onStartFragrance: () => void; onRename: (note: string) => void;
     onDelete: (note: string) => void; onSaveCategories: (note: string) => void; onSetImage: (note: string) => void;
-    onRemoveImage: (note: string) => void; onChangePage: (page: number) => void;
+    onRemoveImage: (note: string) => void; onChangePage: (page: number) => void; onOpenNote: (note: string) => void;
   } = $props();
   let fileInput = $state<HTMLInputElement>();
   let categoryInput = $state<HTMLInputElement>();
@@ -111,11 +112,20 @@
     }
   }
 
+  function dismissNoteMenus(event: MouseEvent) {
+    if (!(event.target instanceof Node)) return;
+    for (const menu of listElement?.querySelectorAll<HTMLDetailsElement>('.note-menu[open]') ?? []) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+  }
+
   function thumbnail(imageUrl: string, width = 64) {
     if (!imageUrl.startsWith('https://media.parfumo.com/notes_png/')) return imageUrl;
     const url = new URL(imageUrl); url.searchParams.set('width', String(width)); url.searchParams.set('aspect_ratio', '1:1'); return url.toString();
   }
 </script>
+
+<svelte:window onclick={dismissNoteMenus} />
 
 <div class="page-content">
   <div class="heading"><div><h1>Perfume notes</h1><p>See every note in your collection and give it an image.</p><p class="note-source-tip">Image tip: When adding a note image link, try Parfumo first if it has a suitable photo; its images are often clearer than Fragrantica’s.</p></div><div class="csv-actions"><button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button><button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button><input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden /></div></div>
@@ -127,11 +137,32 @@
     {#if status?.connected && newNoteName.trim().length >= 2 && resultsOpen}<div id="parfumo-note-results" class="parfumo-note-results" role="listbox" aria-label="Parfumo note results"><div class="suggestions-heading">Parfumo notes</div>{#if searching}<p>Searching Parfumo…</p>{:else if searchError}<p class="parfumo-result-error">{searchError}</p>{:else if results.length === 0}<p>No matching Parfumo notes.</p>{:else}{#each results as note, index}<button type="button" role="option" aria-selected={highlightedResult === index} class:highlighted={highlightedResult === index} tabindex="-1" disabled={savingResult} onclick={() => onSelectResult(note)}>{#if note.imageUrl}<img src={thumbnail(note.imageUrl)} alt="" loading="lazy" decoding="async" />{:else}<span class="parfumo-result-placeholder"><NavIcon name="notes" size={18} /></span>{/if}<span>{note.name}<small>Save Parfumo note</small></span></button>{/each}{/if}</div>{/if}
   </div>
   {#if !status?.connected}<p class="note-source-tip">Connect Parfumo in Settings to search its notes. You can still add a note by name.</p>{/if}
-  <div class="library-toolbar"><div class="search-box"><NavIcon name="search" size={18} /><input aria-label="Search notes" placeholder="Search perfume notes..." bind:value={search} /></div><div class="note-toolbar-actions">{#if status?.connected}<button type="button" disabled={refreshingMetadata} onclick={onRefreshMetadata}>{refreshingMetadata ? 'Filling metadata…' : 'Fill missing metadata'}</button>{/if}<span>{visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}</span></div></div>
+  <div class="library-toolbar">
+    <div class="search-box"><NavIcon name="search" size={18} /><input aria-label="Search notes" placeholder="Search perfume notes..." bind:value={search} /></div>
+    <div class="note-toolbar-actions">
+      <button type="button" disabled={!!refreshingMetadata} onclick={() => onRefreshMetadata('missing')}>{refreshingMetadata === 'missing' ? 'Filling metadata…' : 'Fill missing metadata'}</button>
+      <button type="button" disabled={!!refreshingMetadata} onclick={() => onRefreshMetadata('existing')}>{refreshingMetadata === 'existing' ? 'Replacing categories…' : 'Replace categories from Fragrantica'}</button>
+      <span>{visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'}</span>
+    </div>
+  </div>
+  {#if metadataProgress}
+    <div class="note-metadata-progress">
+      <p role="status">
+        {#if metadataProgress.total === null}
+          Preparing Fragrantica lookup…
+        {:else}
+          Checked {metadataProgress.checked} of {metadataProgress.total} notes · {metadataProgress.updated} updated{#if metadataProgress.failed} · {metadataProgress.failed} to retry{/if}
+        {/if}
+      </p>
+      {#if metadataProgress.total !== 0}
+        <progress aria-label="Fragrantica category lookup progress" max={metadataProgress.total ?? 1} value={metadataProgress.total === null ? undefined : metadataProgress.checked}></progress>
+      {/if}
+    </div>
+  {/if}
   {#if visibleNotes.length === 0}
     <div class="empty-state"><div class="empty-icon"><NavIcon name="notes" size={48} /></div><h2>{notes.length === 0 ? 'No notes in your collection yet' : 'No notes found'}</h2><p>{notes.length === 0 ? 'Add a note above, or add notes to a fragrance.' : 'Try another search term.'}</p>{#if notes.length === 0}<button class="primary-button" onclick={onStartFragrance}>Add a fragrance</button>{/if}</div>
   {:else}
-    <div class="notes-grid" bind:this={listElement}>
+    <div class="notes-grid" role="group" aria-label="Notes on this page" tabindex="-1" bind:this={listElement}>
       {#each pagedNotes as note (note)}
         {@const info = notesByName.get(note.toLocaleLowerCase())}
         {@const usageCount = info?.usageCount ?? 0}
@@ -165,127 +196,18 @@
           </details>
           <div class="note-portrait">
             {#if info?.imageUrl}
-              <AsyncImage src={info.imageUrl} alt="" fallback="notes" loading="lazy" />
+              <AsyncImage src={thumbnail(info.imageUrl, 320)} alt="" fallback="notes" loading="lazy" />
             {:else}
               <NavIcon name="notes" size={48} />
             {/if}
           </div>
           <div class="note-card-body">
-            <h2>{note}</h2>
-            <p>{usageCount} {usageCount === 1 ? 'fragrance' : 'fragrances'}</p>
+            <h2><button class="note-open" type="button" id={`open-note-${encodeURIComponent(note)}`} onclick={() => onOpenNote(note)}>{note}</button></h2>
+            <p>{usageCount} {usageCount === 1 ? 'fragrance' : 'fragrances'} <NavIcon name="chevron-right" size={14} /></p>
             <div class="note-categories" aria-label="Note categories">
               {#each categories.slice(0, 2) as category}<span title={category}>{category}</span>{/each}
               {#if categories.length > 2}<span class="category-overflow" aria-label={`${categories.length - 2} more categories`}>+{categories.length - 2}</span>{/if}
             </div>
-            <!-- Actions live in the card's overflow menu. -->
-            <div class="note-actions" hidden>
-              {#if info?.parfumoUrl}
-                <a class="source-action" href={info.parfumoUrl} target="_blank" rel="noreferrer">
-                  <span class="action-icon"><NavIcon name="external" size={18} /></span>
-                  <span>View on Parfumo</span>
-                </a>
-              {/if}
-              <button type="button" aria-expanded={editingCategories === note} onclick={() => {
-                if (editingCategories === note) editingCategories = '';
-                else {
-                  editingNote = '';
-                  void editCategories(note, info?.categories ?? []);
-                }
-              }}>
-                <span class="action-icon"><NavIcon name="tag" size={18} /></span>
-                <span>{info?.categories.length ? 'Edit categories' : 'Add categories'}</span>
-              </button>
-              <button type="button" aria-expanded={editingNote === note} onclick={() => {
-                editingCategories = '';
-                editingNote = editingNote === note ? '' : note;
-                editedNoteName = note;
-              }}>
-                <span class="action-icon"><NavIcon name="edit" size={18} /></span>
-                <span>Rename</span>
-              </button>
-              <button type="button" class="delete-action" onclick={() => onDelete(note)}>
-                <span class="action-icon"><NavIcon name="trash" size={18} /></span>
-                <span>Delete note</span>
-              </button>
-            </div>
-            {#if editingNote === note}
-              <form class="rename-note-form" onsubmit={(event) => { event.preventDefault(); onRename(note); }}>
-                <input class="text-input" aria-label={`Rename ${note}`} bind:value={editedNoteName} />
-                <button type="submit" disabled={!editedNoteName.trim()}>Save</button>
-                <button type="button" onclick={() => editingNote = ''}>Cancel</button>
-              </form>
-            {/if}
-            {#if editingCategories === note}
-              <form class="note-category-form" onsubmit={(event) => { event.preventDefault(); onSaveCategories(note); }}>
-                <label for={`${categorySuggestionsId}-field`}>Categories, separated by commas</label>
-                <div class="note-input-wrap">
-                  <input
-                    class="text-input"
-                    id={`${categorySuggestionsId}-field`}
-                    role="combobox"
-                    aria-autocomplete="list"
-                    aria-expanded={showCategorySuggestions}
-                    aria-controls={showCategorySuggestions ? categorySuggestionsId : undefined}
-                    aria-activedescendant={showCategorySuggestions && categorySuggestions[highlightedCategoryIndex]
-                      ? `${categorySuggestionsId}-${highlightedCategoryIndex}` : undefined}
-                    autocomplete="off"
-                    bind:this={categoryInput}
-                    bind:value={categoryDraft}
-                    placeholder="Fruits, Green notes"
-                    onfocus={(event) => { categoryHasFocus = true; trackCategory(event.currentTarget, true); }}
-                    oninput={(event) => trackCategory(event.currentTarget, true)}
-                    onclick={(event) => trackCategory(event.currentTarget, true)}
-                    onselect={(event) => trackCategory(event.currentTarget)}
-                    onkeyup={(event) => trackCategory(event.currentTarget)}
-                    onblur={() => { categoryHasFocus = false; closeCategorySuggestions(); }}
-                    onkeydown={handleCategoryKeydown}
-                  />
-                  {#if showCategorySuggestions}
-                    <div id={categorySuggestionsId} class="note-suggestions" role="listbox" aria-label="Saved categories">
-                      {#each categorySuggestions as category, index (category.label)}
-                        <button
-                          type="button"
-                          id={`${categorySuggestionsId}-${index}`}
-                          role="option"
-                          aria-selected={highlightedCategoryIndex === index}
-                          class:highlighted={highlightedCategoryIndex === index}
-                          tabindex="-1"
-                          onpointerdown={(event) => event.preventDefault()}
-                          onclick={() => selectCategory(category)}
-                        >{category.label}</button>
-                      {/each}
-                    </div>
-                  {/if}
-                </div>
-                <div><button type="submit">Save categories</button><button type="button" onclick={() => editingCategories = ''}>Cancel</button></div>
-              </form>
-            {/if}
-            <form class="image-link-form" aria-busy={savingImage === note} onsubmit={(event) => { event.preventDefault(); onSetImage(note); }}>
-              <label for={imageFieldId}>Image link</label>
-              <div class="image-link-field">
-                <input
-                  id={imageFieldId}
-                  type="url"
-                  placeholder={info?.imageUrl || 'https://example.com/note.jpg'}
-                  value={imageDraft}
-                  disabled={savingImage === note}
-                  oninput={(event) => imageDrafts[note] = event.currentTarget.value}
-                />
-                <button type="submit" aria-label="Save image link" title="Save image link" disabled={!!savingImage || !imageDraft.trim()}>
-                  <NavIcon name="check" size={17} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={imageDraft ? 'Clear image link draft' : 'Remove image link'}
-                  title={imageDraft ? 'Clear image link draft' : 'Remove image link'}
-                  disabled={!!savingImage || (!imageDraft && !info?.imageUrl)}
-                  onclick={() => {
-                    if (imageDraft) imageDrafts[note] = '';
-                    else onRemoveImage(note);
-                  }}
-                ><NavIcon name="close" size={17} /></button>
-              </div>
-            </form>
           </div>
         </article>
       {/each}
@@ -295,6 +217,11 @@
 </div>
 
 <style>
+  .note-toolbar-actions { flex-wrap: wrap; }
+  .note-metadata-progress { display: grid; gap: var(--space-xs); margin-bottom: var(--space-md); }
+  .note-metadata-progress p { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
+  .note-metadata-progress progress { width: 100%; height: var(--space-xs); accent-color: var(--color-accent); }
+
   .notes-grid {
     --portrait-size: clamp(140px, 12vw, 158px);
     --note-cyan: color-mix(in oklab, var(--color-accord-5) 53%, var(--color-card));
@@ -302,8 +229,6 @@
     --note-pink: color-mix(in oklab, var(--color-accord-6) 57%, var(--color-card));
     --note-peach: color-mix(in oklab, var(--color-accord-3) 53%, var(--color-card));
     --note-control: color-mix(in oklab, var(--color-card) 84%, transparent);
-    --note-source: var(--color-ink);
-    --note-source-ink: var(--color-card);
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
     align-items: start;
     gap: var(--space-lg);
@@ -359,9 +284,7 @@
   .note-menu-panel .note-actions { display: grid; gap: 4px; margin: 0; }
   .note-menu-panel .note-actions :is(button, a), .note-menu-panel > .delete-action { display: block; width: 100%; padding: 9px 11px; border: 1px solid color-mix(in oklab, var(--glass-rim) 40%, transparent); border-radius: 13px; background: color-mix(in oklab, var(--color-card) 28%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, white 24%, transparent); color: var(--color-ink); text-align: left; text-decoration: none; font-size: var(--text-sm); font-weight: 650; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .note-menu-panel .note-actions :is(button, a):hover, .note-menu-panel > .delete-action:hover { border-color: var(--glass-rim); }
-  .note-menu-panel .note-actions .action-icon { display: none; }
   .note-menu-panel .delete-action { color: var(--color-error) !important; }
-  .note-card-body > :is(.note-actions, .rename-note-form, .note-category-form, .image-link-form) { display: none !important; }
 
   .note-card:has(.note-suggestions), .note-card:has(.note-menu[open]) { z-index: 4; }
 
@@ -371,7 +294,7 @@
     place-items: center;
     width: var(--portrait-size);
     max-width: 100%;
-    min-height: calc(var(--portrait-size) * .72);
+    height: var(--portrait-size);
     margin: calc(var(--portrait-size) / -2) auto 0;
     overflow: visible;
     border: 0;
@@ -392,8 +315,13 @@
   }
 
   .notes-grid .note-card-body { display: grid; grid-template-rows: minmax(2.3em, auto) 1.25em 38px; align-content: start; padding: var(--space-xs) 0 0; text-align: center; }
-  .notes-grid .note-card-body h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: clamp(1.2rem, 1.8vw, 1.5rem); line-height: 1.15; overflow-wrap: anywhere; }
+  .notes-grid .note-card-body h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: clamp(1.2rem, 1.8vw, 1.5rem); line-height: 1.15; overflow-wrap: anywhere; }
   .notes-grid .note-card-body p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-card-body p :global(svg) { vertical-align: -3px; }
+  .note-open { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .note-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  .note-open:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .15em; }
+  .note-open:focus-visible::after { outline: 2px solid var(--color-focus); outline-offset: 4px; }
   .note-categories { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: center; gap: 6px; min-width: 0; margin-top: var(--space-2xs); overflow: visible; }
   .notes-grid .note-categories span {
     display: inline-block;
@@ -444,7 +372,7 @@
     overflow-wrap: anywhere;
   }
 
-  .action-icon, .image-link-field button {
+  .image-link-field button {
     display: grid;
     place-items: center;
     border: 1px solid var(--glass-rim);
@@ -453,12 +381,6 @@
     box-shadow: var(--glass-polish);
   }
 
-  .action-icon { width: 44px; height: 44px; }
-  .source-action .action-icon { background: var(--note-source); color: var(--note-source-ink); }
-  .note-actions .delete-action { color: var(--color-error); }
-  .delete-action .action-icon { background: color-mix(in oklab, var(--color-error) 10%, var(--note-control)); }
-  .note-actions :is(button, a):hover .action-icon,
-  .note-actions button[aria-expanded='true'] .action-icon,
   .image-link-field button:hover:not(:disabled) { border-color: currentColor; }
 
   .rename-note-form, .note-category-form {
@@ -514,7 +436,7 @@
   }
 
   @media (forced-colors: active) {
-    .notes-grid .note-card, .action-icon, .image-link-field, .image-link-field button {
+    .notes-grid .note-card, .image-link-field, .image-link-field button {
       border-color: CanvasText;
     }
   }

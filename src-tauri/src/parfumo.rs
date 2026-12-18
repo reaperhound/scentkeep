@@ -288,7 +288,10 @@ fn configure_parfumo_webview(window: &tauri::WebviewWindow) -> Result<(), String
 }
 
 #[cfg(target_os = "linux")]
-fn evaluate_browser_script(window: &tauri::WebviewWindow, script: &str) -> Result<String, String> {
+pub(crate) fn evaluate_browser_script(
+    window: &tauri::WebviewWindow,
+    script: &str,
+) -> Result<String, String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     let script = script.to_owned();
     window
@@ -306,10 +309,10 @@ fn evaluate_browser_script(window: &tauri::WebviewWindow, script: &str) -> Resul
                 },
             );
         })
-        .map_err(|error| format!("Could not read Parfumo browser: {error}"))?;
+        .map_err(|error| format!("Could not read the browser window: {error}"))?;
     receiver
         .recv_timeout(Duration::from_secs(2))
-        .map_err(|_| "Parfumo browser did not respond.".to_string())?
+        .map_err(|_| "The browser window did not respond.".to_string())?
 }
 
 #[cfg(target_os = "linux")]
@@ -740,16 +743,66 @@ fn store_parfumo_note(
     Ok(())
 }
 
+fn fragrance_note_names(layers: [&[String]; 3]) -> std::collections::HashSet<String> {
+    layers
+        .into_iter()
+        .flatten()
+        .map(|name| name.trim().to_lowercase())
+        .collect()
+}
+
+pub(crate) async fn enrich_saved_fragrance_notes(
+    app: &tauri::AppHandle,
+    fragrance: &crate::Fragrance,
+    imported_notes: &mut [ParfumoNote],
+) -> Result<(), String> {
+    if imported_notes.is_empty() {
+        return Ok(());
+    }
+    let selected = fragrance_note_names([
+        &fragrance.top_notes,
+        &fragrance.heart_notes,
+        &fragrance.base_notes,
+    ]);
+    let requests = {
+        let conn = crate::database(app)?;
+        let mut existing = conn
+            .prepare(
+                "SELECT EXISTS(SELECT 1 FROM note_images WHERE name = ?1 AND categories != '[]')",
+            )
+            .map_err(|error| error.to_string())?;
+        let mut requests = Vec::new();
+        for note in imported_notes.iter() {
+            let name = note.name.trim();
+            if !note.categories.is_empty() || !selected.contains(&name.to_lowercase()) {
+                continue;
+            }
+            let has_categories: bool = existing
+                .query_row([name], |row| row.get(0))
+                .map_err(|error| error.to_string())?;
+            if !has_categories && !requests.iter().any(|saved: &String| saved == name) {
+                requests.push(name.to_owned());
+            }
+        }
+        requests
+    };
+    let found = crate::fragrantica::lookup_categories(app, requests).await;
+    for note in imported_notes {
+        if note.categories.is_empty() {
+            if let Some(categories) = found.categories.get(note.name.trim()) {
+                note.categories.clone_from(categories);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn save_fragrance_notes(
     conn: &rusqlite::Connection,
     layers: [&[String]; 3],
     imported_notes: &[ParfumoNote],
 ) -> Result<(), String> {
-    let names: std::collections::HashSet<_> = layers
-        .into_iter()
-        .flatten()
-        .map(|name| name.trim().to_lowercase())
-        .collect();
+    let names = fragrance_note_names(layers);
     for note in imported_notes {
         // A user can remove an imported note before saving the fragrance.
         if names.contains(&note.name.trim().to_lowercase()) {
@@ -757,94 +810,6 @@ pub(crate) fn save_fragrance_notes(
         }
     }
     Ok(())
-}
-
-#[tauri::command]
-pub(crate) async fn refresh_parfumo_note_metadata(app: tauri::AppHandle) -> Result<usize, String> {
-    let notes = {
-        let conn = crate::database(&app)?;
-        let mut statement = conn
-            .prepare("SELECT name, parfumo_url FROM note_images WHERE categories = '[]'")
-            .map_err(|e| e.to_string())?;
-        statement
-            .query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(|e| e.to_string())?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?
-    };
-    if notes.is_empty() {
-        return Ok(0);
-    }
-    let mut resolved = notes;
-    #[cfg(target_os = "linux")]
-    {
-        if app.get_webview_window(LOGIN_WINDOW).is_none() {
-            // Create the same hidden authenticated browser used by note search,
-            // allowing old saved notes to be enriched after an app restart.
-            let _ = search_notes_in_webview(app.clone(), "la".into()).await?;
-        }
-        for (name, url) in &mut resolved {
-            if !url.is_empty() {
-                continue;
-            }
-            if let Some(found) = search_notes_in_webview(app.clone(), name.clone())
-                .await?
-                .into_iter()
-                .find(|note| note.name.eq_ignore_ascii_case(name))
-            {
-                *url = found.parfumo_url;
-            }
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        for (name, url) in &mut resolved {
-            if !url.is_empty() {
-                continue;
-            }
-            if let Some(found) = search_notes_with_session(name.clone())
-                .await?
-                .into_iter()
-                .find(|note| note.name.eq_ignore_ascii_case(name))
-            {
-                *url = found.parfumo_url;
-            }
-        }
-    }
-    resolved.retain(|(_, url)| !url.is_empty());
-    if resolved.is_empty() {
-        return Ok(0);
-    }
-    #[cfg(target_os = "linux")]
-    let found = categories_in_webview(
-        &app.get_webview_window(LOGIN_WINDOW)
-            .ok_or("Parfumo browser is unavailable")?,
-        &resolved,
-    )?;
-    #[cfg(not(target_os = "linux"))]
-    let found = categories_with_session(&resolved)?;
-    let conn = crate::database(&app)?;
-    let mut updated = 0;
-    for ((name, url), categories) in resolved.into_iter().zip(found) {
-        if categories.is_empty() {
-            continue;
-        }
-        conn.execute(
-            "UPDATE note_images SET categories = ?2, parfumo_url = CASE WHEN parfumo_url = '' THEN ?3 ELSE parfumo_url END WHERE name = ?1",
-            rusqlite::params![
-                name,
-                serde_json::to_string(&categories).map_err(|e| e.to_string())?, url
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-        updated += 1;
-    }
-    if updated > 0 {
-        crate::backup::after_change(&app)?;
-    }
-    Ok(updated)
 }
 
 #[cfg(test)]
@@ -1428,7 +1393,6 @@ fn apply_note_search_result(note: &mut ParfumoNote, results: Vec<ParfumoNote>) -
 
 async fn enrich_fragrance_notes(app: tauri::AppHandle, draft: &mut ParfumoFragranceDraft) {
     let mut unresolved = Vec::new();
-    let mut categories_incomplete = false;
     // Resolve each unique fragrance-page name through the same search used by
     // the Notes library. Do not substitute a similar but different note.
     for batch in draft.notes.chunks_mut(3) {
@@ -1450,15 +1414,9 @@ async fn enrich_fragrance_notes(app: tauri::AppHandle, draft: &mut ParfumoFragra
                 _ => unresolved.push(note.name.clone()),
             }
         }
-        if populate_note_categories(&app, batch).await.is_err() {
-            categories_incomplete = true;
-        }
     }
     if !unresolved.is_empty() {
         draft.warnings.push(format!("The Parfumo note search could not resolve: {}. Their names and available details from the fragrance page will still be saved.", unresolved.join(", ")));
-    }
-    if categories_incomplete {
-        draft.warnings.push("Some note categories could not be read from Parfumo. The other note details will still be saved.".into());
     }
 }
 

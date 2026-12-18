@@ -4,7 +4,7 @@
   let { src, alt = '', fallback = 'bottle', loading = 'eager' }: {
     src: string;
     alt?: string;
-    fallback?: 'bottle' | 'notes';
+    fallback?: 'bottle' | 'notes' | 'link';
     loading?: 'eager' | 'lazy';
   } = $props();
   let state = $state<'loading' | 'ready' | 'error'>('loading');

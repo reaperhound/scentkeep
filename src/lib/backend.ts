@@ -5,6 +5,7 @@ const taskLabels: Record<string, string> = {
   list_fragrances: 'Loading fragrances…',
   get_fragrance_accords: 'Calculating main accords…',
   list_note_images: 'Loading perfume notes…',
+  get_note_usage: 'Loading note relationships…',
   save_fragrance: 'Saving fragrance…',
   update_fragrance: 'Saving changes…',
   delete_fragrance: 'Deleting fragrance…',
@@ -16,7 +17,6 @@ const taskLabels: Record<string, string> = {
   set_note_image: 'Saving note image…',
   remove_note_image: 'Removing note image…',
   set_note_categories: 'Saving note categories…',
-  refresh_parfumo_note_metadata: 'Filling note metadata from Parfumo…',
   get_backup_folder: 'Loading backup settings…',
   set_backup_folder: 'Setting up local backups…',
   get_webdav_backup: 'Loading WebDAV settings…',
@@ -62,6 +62,13 @@ export type Fragrance = {
 };
 
 export type NoteImage = { name: string; imageUrl: string; parfumoUrl: string; categories: string[]; usageCount: number };
+export type NoteUsage = {
+  fragrances: { id: number; positions: ('Top' | 'Heart' | 'Base')[] }[];
+  pairings: { name: string; fragranceIds: number[] }[];
+};
+export type NoteMetadataCandidate = [name: string, savedCategories: string];
+export type NoteMetadataProgress = { checked: number; total: number | null; updated: number; failed: number };
+type NoteMetadataBatch = { checked: number; updated: number; failed: string[]; lastFailure: string | null; error: string | null };
 export type CategorySuggestion = { label: string; draft: string; caret: number };
 export type AccordBar = { key: string; label: string; score: number; relativeStrength: number; contributingNotes: string[] };
 export type ParfumoNote = { name: string; imageUrl: string; parfumoUrl: string; categories?: string[] };
@@ -80,12 +87,16 @@ export const backend = {
   updateFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<void>('update_fragrance', { fragrance, parfumoNotes }),
   deleteFragrance: (id: number) => invoke<void>('delete_fragrance', { id }),
   listNoteImages: () => invoke<NoteImage[]>('list_note_images'),
+  getNoteUsage: (name: string) => invoke<NoteUsage>('get_note_usage', { name }),
   createNote: (name: string) => invoke<NoteImage>('create_note', { name }),
   searchParfumoFragrances: (query: string) => invoke<ParfumoFragranceResult[]>('search_parfumo_fragrances', { query }),
   importParfumoFragrance: (url: string) => invoke<ParfumoFragranceDraft>('import_parfumo_fragrance', { url }),
   searchParfumoNotes: (query: string) => invoke<ParfumoNote[]>('search_parfumo_notes', { query }),
   saveParfumoNote: (note: ParfumoNote) => invoke<NoteImage>('save_parfumo_note', { note }),
-  refreshParfumoNoteMetadata: () => invoke<number>('refresh_parfumo_note_metadata'),
+  noteMetadataCandidates: (replaceExisting: boolean) =>
+    tauriInvoke<NoteMetadataCandidate[]>('note_metadata_candidates', { replaceExisting }),
+  refreshNoteMetadataBatch: (notes: NoteMetadataCandidate[], interactive: boolean) =>
+    tauriInvoke<NoteMetadataBatch>('refresh_note_metadata_batch', { notes, interactive }),
   renameNote: (oldName: string, newName: string) => invoke<NoteImage>('rename_note', { oldName, newName }),
   deleteNote: (name: string) => invoke<void>('delete_note', { name }),
   setNoteImage: (name: string, imageUrl: string) => invoke<NoteImage>('set_note_image', { name, imageUrl }),

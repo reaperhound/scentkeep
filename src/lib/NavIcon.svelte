@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'chevron-left' | 'chevron-right' | 'external' | 'tag' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
+  type Icon = 'collection' | 'wishlist' | 'empties' | 'add' | 'notes' | 'settings' | 'search' | 'grid' | 'list' | 'library' | 'filter' | 'menu' | 'back' | 'forward' | 'chevron-left' | 'chevron-right' | 'external' | 'link' | 'tag' | 'refresh' | 'more' | 'edit' | 'trash' | 'bottle' | 'import' | 'export' | 'female' | 'male' | 'unisex' | 'close' | 'check' | 'star';
   let { name, size = 20 }: { name: Icon; size?: number } = $props();
 </script>
 
@@ -36,6 +36,8 @@
     <path d="m10 6 6 6-6 6" />
   {:else if name === 'external'}
     <path d="M7 17 17 7M9 7h8v8" />
+  {:else if name === 'link'}
+    <path d="m10 14 4-4m-6.5 5.5-1 1a3 3 0 0 0 4.2 4.2l4-4a3 3 0 0 0 0-4.2m-5.4-1a3 3 0 0 1 0-4.2l4-4a3 3 0 0 1 4.2 4.2l-1 1" transform="translate(1 0)" />
   {:else if name === 'tag'}
     <path d="M3 3h7l10 10-7 7L3 10V3Z" /><circle cx="7" cy="7" r="1" />
   {:else if name === 'refresh'}

@@ -9,7 +9,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { check, type Update } from '@tauri-apps/plugin-updater';
   import { relaunch } from '@tauri-apps/plugin-process';
-  import { activeBackendTasks, backend, type AccordBar, type BackupStatus, type CsvImportReport, type Fragrance, type NoteImage, type ParfumoNote, type ParfumoStatus, type WebdavBackup } from '$lib/backend';
+  import { activeBackendTasks, backend, type AccordBar, type BackupStatus, type CsvImportReport, type Fragrance, type NoteImage, type NoteMetadataCandidate, type NoteMetadataProgress, type NoteUsage, type ParfumoNote, type ParfumoStatus, type WebdavBackup } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
   import AppDialogs from '$lib/screens/AppDialogs.svelte';
   import DashboardScreen from '$lib/screens/DashboardScreen.svelte';
@@ -17,6 +17,8 @@
   import DetailsScreen from '$lib/screens/DetailsScreen.svelte';
   import EditorScreen from '$lib/screens/EditorScreen.svelte';
   import NotesScreen from '$lib/screens/NotesScreen.svelte';
+  import NoteDetailScreen from '$lib/screens/NoteDetailScreen.svelte';
+  import ReferencesScreen from '$lib/screens/ReferencesScreen.svelte';
   import SettingsScreen from '$lib/screens/SettingsScreen.svelte';
   import { mountLiquidGlass } from '$lib/liquidGlass';
   import './redesign.css';
@@ -45,12 +47,20 @@
   let importedFragranceNotes = $state<ParfumoNote[]>([]);
   let entries = $state<Fragrance[]>([]);
   let editorVersion = $state(0);
-  let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'detail' | 'settings'>('dashboard');
+  let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'note-detail' | 'references' | 'detail' | 'settings'>('dashboard');
   let collectionLoading = $state(true);
   let collectionError = $state('');
-  let detailFromDashboard = $state(false);
+  let detailOrigin = $state<'dashboard' | 'library' | 'note-detail'>('library');
+  let selectedNote = $state('');
+  let notePairing = $state('');
+  let noteUsage = $state<NoteUsage | null>(null);
+  let noteUsageError = $state('');
+  let noteUsageRequest = 0;
   let brandsMode = $state(false);
   let activeShelf = $state<'Collection' | 'Wishlist' | 'Empties'>('Collection');
+  const inNotes = $derived(view === 'notes' || view === 'note-detail' || (view === 'detail' && detailOrigin === 'note-detail'));
+  const detailOriginLabel = $derived(detailOrigin === 'dashboard' ? 'Dashboard' : detailOrigin === 'note-detail' ? selectedNote : brandsMode ? 'Brands' : activeShelf);
+  const detailBackLabel = $derived(`Back to ${detailOrigin === 'note-detail' ? selectedNote : detailOriginLabel.toLowerCase()}`);
   let collectionFilter = $state<Fragrance['shelf'] | null>(null);
   // Capture the outgoing list before Svelte replaces its DOM, then restore
   // after the destination (including its pagination) has rendered.
@@ -59,7 +69,7 @@
   $effect.pre(() => {
     const screen = view === 'library' ? `library:${brandsMode ? 'Brands' : activeShelf}` : view;
     if (screen === previousScreen) return;
-    if (previousScreen === 'notes' || previousScreen.startsWith('library:')) {
+    if (previousScreen === 'notes' || previousScreen === 'note-detail' || previousScreen.startsWith('library:')) {
       listScrollPositions.set(previousScreen, window.scrollY);
     }
     previousScreen = screen;
@@ -135,7 +145,10 @@
   let noteImageDrafts = $state<Record<string, string>>({});
   let editingNoteCategories = $state('');
   let noteCategoryDraft = $state('');
-  let refreshingNoteMetadata = $state(false);
+  let refreshingNoteMetadata = $state<'missing' | 'existing' | null>(null);
+  let noteMetadataProgress = $state<NoteMetadataProgress | null>(null);
+  const pendingNoteMetadata: Partial<Record<'missing' | 'existing', NoteMetadataCandidate[]>> = {};
+  const NOTE_METADATA_BATCH_SIZE = 2;
   let error = $state('');
   let success = $state('');
   let saving = $state(false);
@@ -183,12 +196,12 @@
   });
 
   async function changeNotePage(page: number) {
+    if (page < 1 || page > notePageCount || page === currentNotePage) return;
     notePage = page;
     await tick();
-    noteListElement?.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      block: 'start'
-    });
+    if (view !== 'notes' || currentNotePage !== page) return;
+    noteListElement?.focus({ preventScroll: true });
+    noteListElement?.scrollIntoView({ behavior: 'instant', block: 'start' });
   }
 
   $effect(() => {
@@ -278,13 +291,7 @@
     const parfumoRequest = backend.parfumoStatus().then(async (status) => {
       parfumoStatus = status;
       if (!status.connected) return;
-      try {
-        if (await backend.refreshParfumoNoteMetadata()) {
-          const refreshedNoteImages = await backend.listNoteImages();
-          refreshedNoteImagesLoaded = true;
-          noteImages = refreshedNoteImages;
-        }
-      } catch { /* Metadata can be retried the next time Parfumo is connected. */ }
+      await refreshNoteMetadata('missing', false, () => { refreshedNoteImagesLoaded = true; });
     }).catch((cause) => error = `Could not load Parfumo connection: ${String(cause)}`);
 
     await Promise.allSettled([collectionRequest, noteImagesRequest, backupSettingsRequest, updateSupportRequest, parfumoRequest]);
@@ -591,15 +598,68 @@
       success = `Categories saved for ${note}.`;
     } catch (e) { error = String(e); }
   }
-  async function refreshNoteMetadata() {
+  async function refreshNoteMetadata(scope: 'missing' | 'existing', interactive = true, onReload?: () => void) {
     if (refreshingNoteMetadata) return;
-    error = ''; success = ''; refreshingNoteMetadata = true;
+    if (interactive) { error = ''; success = ''; }
+    refreshingNoteMetadata = scope;
+    noteMetadataProgress = { checked: 0, total: null, updated: 0, failed: 0 };
+
+    let notes: NoteMetadataCandidate[] = [];
+    let checked = 0;
+    let updated = 0;
+    const failed: NoteMetadataCandidate[] = [];
+    let failure = '';
     try {
-      const updated = await backend.refreshParfumoNoteMetadata();
-      noteImages = await backend.listNoteImages();
-      success = updated ? `Filled metadata for ${updated} ${updated === 1 ? 'note' : 'notes'}.` : 'No additional Parfumo metadata was found.';
-    } catch (e) { error = String(e); }
-    finally { refreshingNoteMetadata = false; }
+      notes = (interactive ? pendingNoteMetadata[scope] : undefined)
+        ?? await backend.noteMetadataCandidates(scope === 'existing');
+      noteMetadataProgress.total = notes.length;
+      while (checked < notes.length) {
+        const batch = notes.slice(checked, checked + NOTE_METADATA_BATCH_SIZE);
+        const result = await backend.refreshNoteMetadataBatch(batch, interactive);
+        const failedNames = new Set(result.failed);
+        failed.push(...batch.filter(([name]) => failedNames.has(name)));
+        checked += result.checked;
+        updated += result.updated;
+        noteMetadataProgress = { checked, total: notes.length, updated, failed: failed.length };
+        if (result.error || result.failed.length === batch.length) {
+          failure = result.error || result.lastFailure || 'Fragrantica could not check this batch.';
+          break;
+        }
+        if (checked < notes.length) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 250));
+        }
+      }
+    } catch (cause) {
+      failure = String(cause);
+    }
+
+    const remaining = [...notes.slice(checked), ...failed];
+    if (interactive) {
+      pendingNoteMetadata[scope] = remaining.length ? remaining : undefined;
+    }
+    try {
+      if (updated) {
+        const refreshed = await backend.listNoteImages();
+        onReload?.();
+        noteImages = refreshed;
+      }
+      if (interactive) {
+        success = updated ? `Updated categories for ${updated} ${updated === 1 ? 'note' : 'notes'}.` : '';
+        if (remaining.length) {
+          const pending = `${remaining.length} ${remaining.length === 1 ? 'note can' : 'notes can'} be retried with the same button.`;
+          error = failure ? `${failure} ${pending}` : pending;
+        } else if (failure) {
+          error = failure;
+        } else if (!updated) {
+          success = 'Fragrantica returned no category changes.';
+        }
+      }
+    } catch (cause) {
+      if (interactive) error = `Categories were saved. Could not reload the Notes library: ${String(cause)}`;
+    } finally {
+      refreshingNoteMetadata = null;
+      noteMetadataProgress = null;
+    }
   }
   function showShelf(shelf: Fragrance['shelf'], filter: Fragrance['shelf'] | null = null) {
     brandsMode = false; activeShelf = shelf; collectionFilter = filter; view = 'library'; error = ''; success = '';
@@ -607,11 +667,48 @@
   }
   function showDashboard() { view = 'dashboard'; brandsMode = false; error = ''; success = ''; void closeNavigation(); }
   function backFromDetail() {
-    if (detailFromDashboard) showDashboard();
+    if (detailOrigin === 'dashboard') showDashboard();
+    else if (detailOrigin === 'note-detail') {
+      view = 'note-detail';
+      void focusNoteHeading();
+    }
     else view = 'library';
   }
   function showBrands() { brandsMode = true; collectionFilter = null; view = 'library'; error = ''; success = ''; void closeNavigation(); }
   function showNotes() { view = 'notes'; error = ''; success = ''; void closeNavigation(); }
+  async function focusNoteHeading() {
+    await tick();
+    if (view === 'note-detail') document.querySelector<HTMLElement>('[data-note-heading]')?.focus({ preventScroll: true });
+  }
+  async function loadNoteUsage() {
+    const request = ++noteUsageRequest;
+    noteUsage = null;
+    noteUsageError = '';
+    try {
+      const usage = await backend.getNoteUsage(selectedNote);
+      if (noteUsageRequest === request) noteUsage = usage;
+    } catch (cause) {
+      if (noteUsageRequest === request) noteUsageError = String(cause) || 'Could not load note relationships.';
+    }
+  }
+  function retryNoteDetail() {
+    if (collectionError) void loadCollection();
+    if (noteUsageError) void loadNoteUsage();
+  }
+  function openNote(note: string) {
+    selectedNote = note;
+    notePairing = '';
+    listScrollPositions.delete('note-detail');
+    view = 'note-detail';
+    void loadNoteUsage();
+    void focusNoteHeading();
+  }
+  async function backToNotes() {
+    showNotes();
+    await tick();
+    if (view === 'notes') document.getElementById(`open-note-${encodeURIComponent(selectedNote)}`)?.focus({ preventScroll: true });
+  }
+  function showReferences() { view = 'references'; error = ''; success = ''; void closeNavigation(); }
   function showSettings() { view = 'settings'; error = ''; success = ''; void closeNavigation(); }
   async function openParfumoLogin() {
     parfumoBusy = true; error = ''; success = '';
@@ -671,7 +768,7 @@
     }
   }
   function openDetail(item: Fragrance) {
-    detailFromDashboard = view === 'dashboard';
+    detailOrigin = view === 'dashboard' || view === 'note-detail' ? view : 'library';
     selectedId = item.id ?? null; view = 'detail'; error = ''; success = '';
     fragranceAccords = [];
     fragranceAccordsError = '';
@@ -763,7 +860,8 @@
       <button title={shelf} aria-current={view === 'library' && !brandsMode && activeShelf === shelf ? 'page' : undefined} class:active={view === 'library' && !brandsMode && activeShelf === shelf} class="nav-link" onclick={() => showShelf(shelf as typeof activeShelf)}><span class="nav-icon"><NavIcon name={shelf === 'Wishlist' ? 'wishlist' : shelf === 'Collection' ? 'collection' : 'empties'} size={18} /></span><span class="nav-text">{shelf}</span>{#if !collectionLoading && !collectionError}<em>{entries.filter((item) => item.shelf === shelf).length}</em>{/if}</button>
     {/each}
     <button title="Brands" aria-current={view === 'library' && brandsMode ? 'page' : undefined} class:active={view === 'library' && brandsMode} class="nav-link" onclick={showBrands}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Brands</span></button>
-    <button title="Perfume notes" aria-current={view === 'notes' ? 'page' : undefined} class:active={view === 'notes'} class="nav-link" onclick={showNotes}><span class="nav-icon"><NavIcon name="notes" size={18} /></span><span class="nav-text">Perfume notes</span><em>{allNotes.length}</em></button>
+    <button title="Perfume notes" aria-current={inNotes ? 'page' : undefined} class:active={inNotes} class="nav-link" onclick={showNotes}><span class="nav-icon"><NavIcon name="notes" size={18} /></span><span class="nav-text">Perfume notes</span><em>{allNotes.length}</em></button>
+    <button title="References" aria-current={view === 'references' ? 'page' : undefined} class:active={view === 'references'} class="nav-link" onclick={showReferences}><span class="nav-icon"><NavIcon name="link" size={18} /></span><span class="nav-text">References</span></button>
     <button title="Add fragrance" aria-current={view === 'form' && fragrance.id === undefined ? 'page' : undefined} class:active={view === 'form' && fragrance.id === undefined} class="nav-link nav-link-add" onclick={startNew}><span class="nav-icon"><NavIcon name="add" size={18} /></span><span class="nav-text">Add fragrance</span></button>
     <button title="Settings" aria-current={view === 'settings' ? 'page' : undefined} class:active={view === 'settings'} class="nav-link" bind:this={lastNavigationButton} onclick={showSettings}><span class="nav-icon"><NavIcon name="settings" size={18} /></span><span class="nav-text">Settings</span></button>
     <button class="sidebar-toggle" type="button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} onclick={() => sidebarCollapsed = !sidebarCollapsed}><NavIcon name={sidebarCollapsed ? 'forward' : 'back'} /></button>
@@ -773,8 +871,8 @@
     <header class="topbar">
       <div class="topbar-inner">
         <button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-controls="main-navigation" aria-expanded={mobileSidebarOpen} bind:this={mobileMenuButton} onclick={openNavigation}><NavIcon name="menu" /></button>
-        {#if view !== 'library' && view !== 'dashboard'}<button class="top-back" type="button" aria-label={view === 'detail' ? (detailFromDashboard ? "Back to dashboard" : brandsMode ? "Back to brands" : `Back to ${activeShelf.toLowerCase()}`) : "Back to dashboard"} onclick={() => view === 'detail' ? backFromDetail() : showDashboard()}><NavIcon name="back" /></button>{/if}
-        <nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' && detailFromDashboard ? 'Dashboard' : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav>
+        {#if view !== 'library' && view !== 'dashboard'}<button class="top-back" type="button" aria-label={view === 'detail' ? detailBackLabel : view === 'note-detail' ? "Back to perfume notes" : "Back to dashboard"} onclick={() => view === 'detail' ? backFromDetail() : view === 'note-detail' ? backToNotes() : showDashboard()}><NavIcon name="back" /></button>{/if}
+        <nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' ? detailOriginLabel : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else if view === 'note-detail'}<button onclick={backToNotes}>Perfume notes</button><span>/</span><span aria-current="page">{selectedNote}</span>{:else if view === 'references'}<span aria-current="page">References</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav>
         <div class="top-actions">
           <button class="update-check" aria-label={checkingUpdate ? 'Checking for updates' : 'Check for updates'} title={checkingUpdate ? 'Checking for updates' : 'Check for updates'} onclick={() => checkForUpdates()} disabled={!updateSupportReady || checkingUpdate || installingUpdate}><NavIcon name="refresh" size={18} />{checkingUpdate ? 'Checking…' : 'Check for updates'}</button>
           <span class="local-badge" title="Saved locally"><span class="local-text">Saved locally</span></span>
@@ -790,7 +888,11 @@
     {:else if view === 'form'}
       {#key editorVersion}<EditorScreen bind:fragrance bind:importedNotes={importedFragranceNotes} {entries} noteNames={allNotes} {parfumoStatus} {error} {saving} onSave={save} />{/key}
     {:else if view === 'detail' && selectedFragrance}
-      <DetailsScreen backLabel={detailFromDashboard ? 'Back to dashboard' : brandsMode ? 'Back to brands' : `Back to ${activeShelf.toLowerCase()}`} fragrance={selectedFragrance} {noteImages} accords={fragranceAccords} accordsLoading={fragranceAccordsLoading} accordsError={fragranceAccordsError} onBack={backFromDetail} onEdit={() => startEdit(selectedFragrance)} />
+      <DetailsScreen backLabel={detailBackLabel} fragrance={selectedFragrance} {noteImages} accords={fragranceAccords} accordsLoading={fragranceAccordsLoading} accordsError={fragranceAccordsError} onBack={backFromDetail} onEdit={() => startEdit(selectedFragrance)} />
+    {:else if view === 'note-detail'}
+      <NoteDetailScreen note={selectedNote} info={noteImagesByName.get(selectedNote.toLocaleLowerCase())} {entries} usage={noteUsage}
+        loadError={noteUsageError || collectionError} loading={collectionLoading} bind:pairing={notePairing}
+        onBack={backToNotes} onRetry={retryNoteDetail} onOpenFragrance={openDetail} />
     {:else if view === 'notes'}
       <NotesScreen
         notes={allNotes} {visibleNotes} {pagedNotes} notesByName={noteImagesByName}
@@ -800,12 +902,14 @@
         searching={searchingParfumoNotes} searchError={parfumoNoteError} savingResult={savingParfumoNote} status={parfumoStatus}
         bind:editingNote bind:editedNoteName savingImage={savingNoteImage} bind:imageDrafts={noteImageDrafts}
         bind:editingCategories={editingNoteCategories} bind:categoryDraft={noteCategoryDraft}
-        refreshingMetadata={refreshingNoteMetadata} {success} {error} {csvReport} {csvBusy} bind:listElement={noteListElement}
+        refreshingMetadata={refreshingNoteMetadata} metadataProgress={noteMetadataProgress} {success} {error} {csvReport} {csvBusy} bind:listElement={noteListElement}
         onImport={(event) => importCsv(event, 'notes')} onExport={() => exportCsv('notes')} onCreate={createNote}
         onResultKeydown={handleParfumoNoteKeydown} onSelectResult={selectParfumoNote} onRefreshMetadata={refreshNoteMetadata}
         onStartFragrance={startNew} onRename={renameNote} onDelete={deleteNote} onSaveCategories={saveNoteCategories}
-        onSetImage={setNoteImage} onRemoveImage={removeNoteImage} onChangePage={changeNotePage}
+        onSetImage={setNoteImage} onRemoveImage={removeNoteImage} onChangePage={changeNotePage} onOpenNote={openNote}
       />
+    {:else if view === 'references'}
+      <ReferencesScreen />
     {:else if view === 'settings'}
       <SettingsScreen
         {success} {error} {backupFolder} {choosingBackupFolder} {webdavBackup}

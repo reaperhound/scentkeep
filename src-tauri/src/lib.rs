@@ -6,8 +6,11 @@ use tauri::Manager;
 mod accords;
 mod backup;
 mod csv_io;
+mod fragrantica;
 mod note_categories;
+mod note_usage;
 mod parfumo;
+mod references;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +134,14 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
         image_data_url TEXT NOT NULL,
         parfumo_url TEXT NOT NULL DEFAULT '',
         categories TEXT NOT NULL DEFAULT '[]'
+    );
+    CREATE TABLE IF NOT EXISTS saved_references (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        url TEXT NOT NULL,
+        note TEXT NOT NULL,
+        thumbnail TEXT NOT NULL,
+        tags TEXT NOT NULL
     );",
     )
     .map_err(|e| e.to_string())?;
@@ -354,12 +365,14 @@ fn ensure_unique_fragrance(
 }
 
 #[tauri::command]
-fn save_fragrance(
+async fn save_fragrance(
     app: tauri::AppHandle,
     fragrance: Fragrance,
     parfumo_notes: Option<Vec<parfumo::ParfumoNote>>,
 ) -> Result<i64, String> {
     validate_fragrance(&fragrance)?;
+    let mut parfumo_notes = parfumo_notes.unwrap_or_default();
+    parfumo::enrich_saved_fragrance_notes(&app, &fragrance, &mut parfumo_notes).await?;
     let mut conn = database(&app)?;
     let transaction = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -373,7 +386,7 @@ fn save_fragrance(
             &fragrance.heart_notes,
             &fragrance.base_notes,
         ],
-        &parfumo_notes.unwrap_or_default(),
+        &parfumo_notes,
     )?;
     transaction.commit().map_err(|e| e.to_string())?;
     backup::after_change(&app)?;
@@ -404,13 +417,15 @@ fn insert_fragrance(conn: &Connection, fragrance: &Fragrance) -> Result<i64, Str
 }
 
 #[tauri::command]
-fn update_fragrance(
+async fn update_fragrance(
     app: tauri::AppHandle,
     fragrance: Fragrance,
     parfumo_notes: Option<Vec<parfumo::ParfumoNote>>,
 ) -> Result<(), String> {
     validate_fragrance(&fragrance)?;
     let id = fragrance.id.ok_or("Missing fragrance ID")?;
+    let mut parfumo_notes = parfumo_notes.unwrap_or_default();
+    parfumo::enrich_saved_fragrance_notes(&app, &fragrance, &mut parfumo_notes).await?;
     let mut conn = database(&app)?;
     let transaction = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -443,7 +458,7 @@ fn update_fragrance(
             &fragrance.heart_notes,
             &fragrance.base_notes,
         ],
-        &parfumo_notes.unwrap_or_default(),
+        &parfumo_notes,
     )?;
     transaction.commit().map_err(|e| e.to_string())?;
     backup::after_change(&app)
@@ -879,8 +894,12 @@ pub fn run() {
             update_fragrance,
             delete_fragrance,
             list_fragrances,
+            references::list_references,
+            references::save_reference,
+            references::delete_reference,
             accords::get_fragrance_accords,
             list_note_images,
+            note_usage::get_note_usage,
             set_note_image,
             remove_note_image,
             set_note_categories,
@@ -911,7 +930,8 @@ pub fn run() {
             parfumo::search_parfumo_fragrances,
             parfumo::import_parfumo_fragrance,
             parfumo::save_parfumo_note,
-            parfumo::refresh_parfumo_note_metadata
+            fragrantica::note_metadata_candidates,
+            fragrantica::refresh_note_metadata_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

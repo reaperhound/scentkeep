@@ -199,9 +199,14 @@
     openMenuId = null;
     menuTrigger.focus();
   }
+
+  function dismissMenuOutside(event: PointerEvent) {
+    if (openMenuId === null || !(event.target instanceof Node)) return;
+    if (!menuTrigger?.parentElement?.contains(event.target)) openMenuId = null;
+  }
 </script>
 
-<svelte:window onkeydown={dismissMenu} />
+<svelte:window onkeydown={dismissMenu} onpointerdown={dismissMenuOutside} />
 
 <div class="page-content collection-page">
   <div class="heading collection-heading">
