@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::Manager;
+#[cfg(not(target_os = "android"))]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 #[cfg(target_os = "linux")]
 use webkit2gtk::{
@@ -15,6 +17,7 @@ use webkit2gtk::{
     WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
+#[cfg(not(target_os = "android"))]
 const LOGIN_WINDOW: &str = "parfumo-login";
 const KEYRING_SERVICE: &str = "com.scentkeep.app.parfumo";
 const KEYRING_USER: &str = "session";
@@ -965,6 +968,19 @@ pub(crate) fn parfumo_status() -> Result<ParfumoStatus, String> {
     })
 }
 
+#[cfg(target_os = "android")]
+pub(crate) type AndroidBrowser = tauri::plugin::PluginHandle<tauri::Wry>;
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub(crate) async fn open_parfumo_login(app: tauri::AppHandle) -> Result<(), String> {
+    app.state::<AndroidBrowser>()
+        .run_mobile_plugin_async("openLogin", ())
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub(crate) async fn open_parfumo_login(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(LOGIN_WINDOW) {
@@ -1007,13 +1023,20 @@ pub(crate) async fn open_parfumo_login(app: tauri::AppHandle) -> Result<(), Stri
 
 #[tauri::command]
 pub(crate) async fn save_parfumo_session(app: tauri::AppHandle) -> Result<ParfumoStatus, String> {
+    // Android's login dialog and the main WebView share the app CookieManager.
+    #[cfg(target_os = "android")]
+    let window = app.get_webview_window("main").ok_or("App window unavailable")?;
+    #[cfg(not(target_os = "android"))]
     let window = app
         .get_webview_window(LOGIN_WINDOW)
         .ok_or("Open the Parfumo login window and sign in first.")?;
     tauri::async_runtime::spawn_blocking(move || {
-        let browser_url = window.url().map_err(|error| error.to_string())?;
-        if !matches!(browser_url.host_str(), Some("www.parfumo.com" | "parfumo.com")) {
-            return Err("The Parfumo browser is not on Parfumo. Open Parfumo and sign in before saving the session.".into());
+        #[cfg(not(target_os = "android"))]
+        {
+            let browser_url = window.url().map_err(|error| error.to_string())?;
+            if !matches!(browser_url.host_str(), Some("www.parfumo.com" | "parfumo.com")) {
+                return Err("The Parfumo browser is not on Parfumo. Open Parfumo and sign in before saving the session.".into());
+            }
         }
         #[cfg(target_os = "linux")]
         {
@@ -1066,6 +1089,14 @@ pub(crate) async fn save_parfumo_session(app: tauri::AppHandle) -> Result<Parfum
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(target_os = "android")]
+fn clear_parfumo_browser(app: &tauri::AppHandle) -> Result<(), String> {
+    app.state::<AndroidBrowser>()
+        .run_mobile_plugin("clearSession", ())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(target_os = "android"))]
 fn clear_parfumo_browser(app: &tauri::AppHandle) -> Result<(), String> {
     let window = app.get_webview_window(LOGIN_WINDOW);
     let data_dir = app

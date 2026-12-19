@@ -53,7 +53,7 @@
     onCopyImage?: (id: number) => void;
   } = $props();
 
-  const PAGE_SIZE = 12;
+  let pageSize = $state(12);
   let pictureId = $state<number | null>(null);
   let pictureUrl = $state('');
   let pictureError = $state('');
@@ -146,9 +146,9 @@
     `${item.name} ${item.brand} ${item.collection}`.toLowerCase().includes(search.toLowerCase())
   ).sort(compareEntries));
   const isNewCollection = $derived(!collectionLoading && !collectionError && !brandsMode && entries.length === 0 && activeShelf === 'Collection' && !search);
-  const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / PAGE_SIZE)));
+  const pageCount = $derived(Math.max(1, Math.ceil(visibleEntries.length / pageSize)));
   const currentPage = $derived(Math.min(page, pageCount));
-  const pagedEntries = $derived(visibleEntries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE));
+  const pagedEntries = $derived(visibleEntries.slice((currentPage - 1) * pageSize, currentPage * pageSize));
   const paginationItems = $derived.by(() => {
     if (pageCount <= 5) return Array.from({ length: pageCount }, (_, index) => index + 1);
     if (currentPage <= 2) return [1, 2, 3, 'after', pageCount] as const;
@@ -182,6 +182,7 @@
     selectedBrand;
     filterShelf;
     sort;
+    pageSize;
     page = 1;
   });
 
@@ -345,12 +346,17 @@
           </article>
         {/each}
       </div>
-      {#if pageCount > 1}
-        <nav class="pagination" aria-label="Fragrance pagination">
-          <span class="pagination-summary" aria-live="polite" aria-atomic="true">
-            <strong>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEntries.length)} of {visibleEntries.length}</strong>
-            Fragrances
-          </span>
+      <nav class="pagination" aria-label="Fragrance pagination">
+        <span class="pagination-summary" aria-live="polite" aria-atomic="true">
+          <strong>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, visibleEntries.length)} of {visibleEntries.length}</strong>
+          Fragrances
+        </span>
+        <label class="page-limit">Per page
+          <select bind:value={pageSize}>
+            {#each [6, 12, 24, 48] as size}<option value={size}>{size}</option>{/each}
+          </select>
+        </label>
+        {#if pageCount > 1}
           <div class="pagination-controls">
             <button class="pagination-step" type="button" aria-label="Previous page" disabled={currentPage === 1} onclick={() => changePage(currentPage - 1)}>
               <NavIcon name="chevron-left" size={14} /> Prev
@@ -368,8 +374,8 @@
               Next <NavIcon name="chevron-right" size={14} />
             </button>
           </div>
-        </nav>
-      {/if}
+        {/if}
+      </nav>
     {/if}
   {/if}
 </div>
@@ -499,6 +505,8 @@
     box-shadow: var(--glass-polish);
     color: var(--color-ink-2);
   }
+  .page-limit { display: inline-flex; align-items: center; gap: 6px; }
+  .page-limit select { min-height: 40px; padding-inline: 8px; }
   .pagination-summary { display: grid; gap: 2px; }
   .pagination-summary strong { color: var(--color-ink); font-size: 0.875rem; }
   .pagination > .pagination-controls, .pagination-pages {

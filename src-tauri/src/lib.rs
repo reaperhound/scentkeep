@@ -942,6 +942,15 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<tauri::Wry>::new("parfumo-browser")
+            .setup(|app, api| {
+                app.manage(api.register_android_plugin("com.scentkeep.app", "ParfumoPlugin")?);
+                Ok(())
+            })
+            .build(),
+    );
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())

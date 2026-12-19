@@ -233,3 +233,20 @@
   .fragrance-grid:not(.list-layout) .concentration-label,
   .fragrance-grid:not(.list-layout) .card-menu { background: var(--color-paper-2); }
 }
+
+@media (max-width: 600px) {
+  .fragrance-grid:not(.list-layout) {
+    --bottle-rise: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(var(--bottle-rise) + 10px) 10px;
+  }
+  .fragrance-grid:not(.list-layout) .fragrance-card {
+    grid-template-rows: 80px 1fr auto;
+    min-height: 192px;
+    padding: 0 8px 12px;
+  }
+  .fragrance-grid:not(.list-layout) .fragrance-art { height: calc(80px + var(--bottle-rise)); }
+  .fragrance-grid:not(.list-layout) .fragrance-info h2 { font-size: 1rem; overflow-wrap: anywhere; }
+  .fragrance-grid:not(.list-layout) .concentration-label { padding: 3px 6px; overflow-wrap: anywhere; }
+  .fragrance-grid:not(.list-layout) .fragrance-card:nth-child(odd) .card-dropdown { right: auto; left: -60px; }
+}
