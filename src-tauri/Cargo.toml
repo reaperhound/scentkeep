@@ -1,6 +1,6 @@
 [package]
 name = "scentkeep"
-version = "0.2.23"
+version = "0.2.24"
 description = "Scentkeep desktop app"
 authors = ["you"]
 edition = "2024"
