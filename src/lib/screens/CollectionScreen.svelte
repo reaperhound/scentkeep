@@ -26,7 +26,8 @@
     onOpen,
     onEdit,
     onDelete,
-    onChangePicture
+    onChangePicture,
+    onCopyImage
   }: {
     entries: Fragrance[];
     activeShelf: 'Collection' | 'Wishlist' | 'Empties';
@@ -49,6 +50,7 @@
     onEdit: (item: Fragrance) => void;
     onDelete: (item: Fragrance) => void;
     onChangePicture: (item: Fragrance, imageUrl: string) => Promise<void>;
+    onCopyImage?: (id: number) => void;
   } = $props();
 
   const PAGE_SIZE = 12;
@@ -290,7 +292,7 @@
     {:else}
       <div class="fragrance-grid" class:list-layout={layout === 'list'} bind:this={listElement}>
         {#each pagedEntries as item (item.id ?? item)}
-          <article class="fragrance-card">
+          <article class="fragrance-card" data-copy-fragrance={onCopyImage && item.imageUrl ? item.id : undefined}>
             <div class="fragrance-info">
               <h2><button class="fragrance-open" type="button" onclick={() => { openMenuId = null; onOpen(item); }}>{item.name}</button></h2>
               {#if item.brand || item.year}
@@ -317,6 +319,10 @@
                 {#if openMenuId === item.id}
                   <div class="card-dropdown" role="group" aria-label={`Actions for ${item.name}`}>
                     <button type="button" onclick={() => { openMenuId = null; onEdit(item); }}><NavIcon name="edit" size={16} /> Edit</button>
+                    {#if onCopyImage && item.imageUrl && item.id !== undefined}
+                      {@const id = item.id}
+                      <button type="button" onclick={() => { openMenuId = null; menuTrigger?.focus(); onCopyImage(id); }}>Copy image</button>
+                    {/if}
                     <button type="button" disabled={pictureSaving} onclick={() => changePicture(item)}><NavIcon name="bottle" size={16} /> Change picture</button>
                     <button type="button" class="delete-action" onclick={() => { openMenuId = null; onDelete(item); }}><NavIcon name="trash" size={16} /> Delete</button>
                   </div>

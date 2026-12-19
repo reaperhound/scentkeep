@@ -333,6 +333,68 @@ fn validate_image_url(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn copy_fragrance_image(app: tauri::AppHandle, id: i64) -> Result<(), String> {
+    #[cfg(desktop)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        use std::time::Duration;
+        use tauri_plugin_clipboard_manager::ClipboardExt;
+
+        const MAX_DOWNLOAD: u64 = 20 * 1024 * 1024;
+        let image_url: String = database(&app)?
+            .query_row(
+                "SELECT image_url FROM fragrances WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(|_| "Could not find the fragrance image".to_string())?;
+        validate_image_url(&image_url)?;
+        let response = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .build()
+            .and_then(|client| client.get(image_url.trim()).send())
+            .and_then(|response| response.error_for_status())
+            .map_err(|_| "Could not download the fragrance image".to_string())?;
+        let mut bytes = Vec::new();
+        response
+            .take(MAX_DOWNLOAD + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Could not download the fragrance image".to_string())?;
+        if bytes.len() as u64 > MAX_DOWNLOAD {
+            return Err("The fragrance image is too large".into());
+        }
+
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|_| "Could not read the fragrance image".to_string())?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(4096);
+        limits.max_image_height = Some(4096);
+        reader.limits(limits);
+        let pixels = reader
+            .decode()
+            .map_err(|_| "The fragrance image could not be decoded or is too large".to_string())?
+            .into_rgba8();
+        let (width, height) = pixels.dimensions();
+        app.clipboard()
+            .write_image(&tauri::image::Image::new_owned(
+                pixels.into_raw(),
+                width,
+                height,
+            ))
+            .map_err(|error| format!("Could not copy the fragrance image: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+
+    #[cfg(mobile)]
+    {
+        let _ = (app, id);
+        Err("Copying images is available in the desktop app".into())
+    }
+}
+
 fn ensure_unique_fragrance(
     conn: &Connection,
     fragrance: &Fragrance,
@@ -881,7 +943,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_clipboard_manager::init());
     builder
         .setup(|app| {
             #[cfg(target_os = "android")]
@@ -894,6 +958,7 @@ pub fn run() {
             update_fragrance,
             delete_fragrance,
             list_fragrances,
+            copy_fragrance_image,
             references::list_references,
             references::save_reference,
             references::delete_reference,

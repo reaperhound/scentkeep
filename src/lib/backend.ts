@@ -82,6 +82,7 @@ export type BackupStatus = { state: 'idle' | 'queued' | 'running' | 'error'; err
 
 export const backend = {
   listFragrances: () => invoke<Fragrance[]>('list_fragrances'),
+  copyFragranceImage: (id: number) => tauriInvoke<void>('copy_fragrance_image', { id }),
   getFragranceAccords: (fragranceId: number) => invoke<AccordBar[]>('get_fragrance_accords', { fragranceId }),
   saveFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<number>('save_fragrance', { fragrance, parfumoNotes }),
   updateFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<void>('update_fragrance', { fragrance, parfumoNotes }),

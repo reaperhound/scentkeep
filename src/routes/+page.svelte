@@ -180,6 +180,56 @@
   let installingUpdate = $state(false);
   let canInstallUpdate = $state(true);
   let mobileApp = $state(false);
+  let imageMenu = $state<{ id: number; x: number; y: number } | null>(null);
+  let imageMenuButton = $state<HTMLButtonElement>();
+  let imageMenuOrigin: HTMLElement | null = null;
+  let copyingImage = $state(false);
+  let imageCopyFeedback = $state<{ text: string; failed: boolean } | null>(null);
+  let imageCopyTimer: ReturnType<typeof setTimeout> | undefined;
+  const canCopyImage = $derived(!mobileApp && isTauri());
+  onMount(() => () => clearTimeout(imageCopyTimer));
+
+  async function openImageMenu(event: MouseEvent) {
+    if (!canCopyImage || !(event.target instanceof Element)) return;
+    const container = event.target.closest<HTMLElement>('[data-copy-fragrance]');
+    const image = container?.querySelector<HTMLImageElement>('img.image-ready');
+    if (!image || !container?.dataset.copyFragrance) return;
+    // The collection card's stretched button sits over the bottle.
+    if (event.target !== image && !event.target.closest('.fragrance-open')) return;
+    const bounds = image.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) return;
+
+    event.preventDefault();
+    imageMenuOrigin = event.target.closest('button') ?? document.querySelector('.fragrance-actions .detail-back');
+    imageMenu = { id: Number(container.dataset.copyFragrance), x: event.clientX, y: event.clientY };
+    await tick();
+    if (imageMenu) imageMenuButton?.focus({ preventScroll: true });
+  }
+
+  function closeImageMenu(restoreFocus = false) {
+    if (!imageMenu) return;
+    imageMenu = null;
+    if (restoreFocus) imageMenuOrigin?.focus({ preventScroll: true });
+    imageMenuOrigin = null;
+  }
+
+  async function copyFragranceImage(id: number) {
+    closeImageMenu(true);
+    if (copyingImage) return;
+    clearTimeout(imageCopyTimer);
+    copyingImage = true;
+    imageCopyFeedback = { text: 'Copying image…', failed: false };
+    try {
+      await backend.copyFragranceImage(id);
+      imageCopyFeedback = { text: 'Image copied', failed: false };
+    } catch (cause) {
+      imageCopyFeedback = { text: String(cause), failed: true };
+    } finally {
+      copyingImage = false;
+      imageCopyTimer = setTimeout(() => imageCopyFeedback = null, 4500);
+    }
+  }
   let updateSupportReady = $state(false);
   const LIST_PAGE_SIZE = 12;
   const allNotes = $derived(noteImages.map((note) => note.name).sort((a, b) => a.localeCompare(b)));
@@ -829,8 +879,43 @@
   <meta name="description" content="A personal fragrance catalogue" />
 </svelte:head>
 
-<svelte:window onkeydown={handleNavigationKeys} />
-<svelte:document onvisibilitychange={syncBackgroundVisibility} />
+<style>
+  .image-context-actions {
+    position: fixed;
+    right: auto;
+    z-index: 120;
+    box-sizing: border-box;
+    width: 160px;
+  }
+
+  .image-copy-status {
+    right: auto;
+    left: var(--space-md);
+  }
+</style>
+
+<svelte:window onkeydown={handleNavigationKeys} onresize={() => closeImageMenu()} />
+<svelte:document
+  onvisibilitychange={syncBackgroundVisibility}
+  oncontextmenu={openImageMenu}
+  onpointerdown={(event) => { if (event.target !== imageMenuButton) closeImageMenu(); }}
+  onkeydown={(event) => {
+    if (imageMenu && event.key === 'Escape') {
+      event.preventDefault();
+      closeImageMenu(true);
+    }
+  }}
+/>
+
+{#if imageMenu}
+  {@const id = imageMenu.id}
+  <div class="card-dropdown image-context-actions" style:left={`min(${imageMenu.x}px, calc(100vw - 166px))`} style:top={`min(${imageMenu.y}px, calc(100vh - 58px))`}>
+    <button bind:this={imageMenuButton} type="button" onclick={() => copyFragranceImage(id)} onblur={() => closeImageMenu()}>Copy image</button>
+  </div>
+{/if}
+{#if imageCopyFeedback}
+  <div class="background-task image-copy-status" role={imageCopyFeedback.failed ? 'alert' : 'status'}>{imageCopyFeedback.text}</div>
+{/if}
 
 <svg class="glass-filter-definitions" width="0" height="0" aria-hidden="true">
   <defs bind:this={glassDefinitions}></defs>
@@ -888,7 +973,7 @@
     {:else if view === 'form'}
       {#key editorVersion}<EditorScreen bind:fragrance bind:importedNotes={importedFragranceNotes} {entries} noteNames={allNotes} {parfumoStatus} {error} {saving} onSave={save} />{/key}
     {:else if view === 'detail' && selectedFragrance}
-      <DetailsScreen backLabel={detailBackLabel} fragrance={selectedFragrance} {noteImages} accords={fragranceAccords} accordsLoading={fragranceAccordsLoading} accordsError={fragranceAccordsError} onBack={backFromDetail} onEdit={() => startEdit(selectedFragrance)} />
+      <DetailsScreen backLabel={detailBackLabel} fragrance={selectedFragrance} {noteImages} accords={fragranceAccords} accordsLoading={fragranceAccordsLoading} accordsError={fragranceAccordsError} onBack={backFromDetail} onEdit={() => startEdit(selectedFragrance)} onCopyImage={canCopyImage ? copyFragranceImage : undefined} />
     {:else if view === 'note-detail'}
       <NoteDetailScreen note={selectedNote} info={noteImagesByName.get(selectedNote.toLocaleLowerCase())} {entries} usage={noteUsage}
         loadError={noteUsageError || collectionError} loading={collectionLoading} bind:pairing={notePairing}
@@ -924,7 +1009,7 @@
       <CollectionScreen
         {entries} {activeShelf} {brandsMode} bind:filterShelf={collectionFilter} {collectionLoading} {collectionError} onRetry={loadCollection} {success} {error} {csvReport} {csvBusy} {webdavBackup} {webdavSyncing}
         onSync={syncFromWebdav} onImport={(event) => importCsv(event, 'fragrances')} onExport={() => exportCsv('fragrances')}
-        onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePicture={changeFragrancePicture}
+        onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePicture={changeFragrancePicture} onCopyImage={canCopyImage ? copyFragranceImage : undefined}
       />
     </div>
   </main>

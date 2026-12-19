@@ -5,7 +5,7 @@
   import NavIcon from '$lib/NavIcon.svelte';
   import './fragrance-detail.css';
 
-  let { fragrance, noteImages, accords, accordsLoading, accordsError, backLabel = 'Back to collection', onBack, onEdit }: {
+  let { fragrance, noteImages, accords, accordsLoading, accordsError, backLabel = 'Back to collection', onBack, onEdit, onCopyImage }: {
     fragrance: Fragrance;
     noteImages: NoteImage[];
     accords: AccordBar[];
@@ -14,6 +14,7 @@
     backLabel?: string;
     onBack: () => void;
     onEdit: () => void;
+    onCopyImage?: (id: number) => void;
   } = $props();
 
   const ratingFields = [{ key: 'scent', label: 'Scent' }, { key: 'longevity', label: 'Longevity' }, { key: 'sillage', label: 'Sillage' }, { key: 'bottle', label: 'Bottle' }, { key: 'valueForMoney', label: 'Value for money' }] as const;
@@ -42,6 +43,10 @@
       <button type="button" class="detail-back" title={`${backLabel} (Esc or Backspace)`} aria-keyshortcuts="Escape Backspace" onclick={onBack}>
         <NavIcon name="back" size={18} />{backLabel}
       </button>
+      {#if onCopyImage && fragrance.imageUrl && fragrance.id !== undefined}
+        {@const id = fragrance.id}
+        <button type="button" class="detail-edit" onclick={() => onCopyImage(id)}>Copy image</button>
+      {/if}
       <button type="button" class="detail-edit" onclick={onEdit}>
         <NavIcon name="edit" size={18} />Edit fragrance
       </button>
@@ -49,7 +54,7 @@
 
     <div class="fragrance-overview">
       <section class="fragrance-identity fragrance-glass" aria-labelledby="fragrance-name">
-        <div class="fragrance-bottle">
+        <div class="fragrance-bottle" data-copy-fragrance={onCopyImage && fragrance.imageUrl ? fragrance.id : undefined}>
           {#if fragrance.imageUrl}
             <AsyncImage src={fragrance.imageUrl} alt={`${fragrance.name} bottle`} />
           {:else}
