@@ -1274,13 +1274,38 @@ fn text_of(element: scraper::ElementRef<'_>) -> String {
 }
 
 fn field(html: &Html, selector: &str) -> String {
+    field_without(html, selector, None)
+}
+
+fn field_without(html: &Html, selector: &str, excluded: Option<&Selector>) -> String {
     html.select(&Selector::parse(selector).expect("valid selector"))
         .find_map(|element| {
+            if excluded.is_some_and(|excluded| excluded.matches(&element)) {
+                return None;
+            }
             let value = element
                 .value()
                 .attr("content")
                 .map(str::to_owned)
-                .unwrap_or_else(|| text_of(element));
+                .unwrap_or_else(|| {
+                    let Some(excluded) = excluded else {
+                        return text_of(element);
+                    };
+                    element
+                        .descendants()
+                        .filter_map(|node| {
+                            let text = node.value().as_text()?;
+                            let in_excluded_field = node
+                                .ancestors()
+                                .take_while(|ancestor| ancestor.id() != element.id())
+                                .filter_map(scraper::ElementRef::wrap)
+                                .any(|ancestor| excluded.matches(&ancestor));
+                            (!in_excluded_field).then_some(text)
+                        })
+                        .flat_map(|text| text.split_whitespace())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                });
             (!value.trim().is_empty()).then(|| value.trim().to_owned())
         })
         .unwrap_or_default()
@@ -1454,12 +1479,30 @@ async fn enrich_fragrance_notes(app: tauri::AppHandle, draft: &mut ParfumoFragra
 fn parse_fragrance(body: &str, source_url: String) -> Result<ParfumoFragranceDraft, String> {
     check_fragrance_response(body)?;
     let html = Html::parse_document(body);
+    const BRAND: &str = "[itemprop='brand'], .p_brand, h1 a[href*='/Brands/']";
+    const YEAR: &str = "[itemprop='releaseDate'], .p_year, a[href*='/Release_Years/']";
+    let year_selector = Selector::parse(YEAR).unwrap();
+    let heading_metadata = Selector::parse(&format!("{BRAND}, {YEAR}")).unwrap();
+    // Parfumo can nest the brand and release year inside the fragrance heading.
+    let mut name = field_without(
+        &html,
+        "h1 .p_name, h1 [itemprop='name']:not(:is([itemprop='brand'], .p_brand, a[href*='/Brands/']) *)",
+        Some(&heading_metadata),
+    );
+    if name.is_empty() {
+        name = field_without(&html, "h1", Some(&heading_metadata));
+    }
+    let mut brand = field_without(
+        &html,
+        "[itemprop='brand'] [itemprop='name'], .p_brand [itemprop='name'], h1 a[href*='/Brands/'], .p_brand a:not([href*='/Release_Years/'])",
+        Some(&year_selector),
+    );
+    if brand.is_empty() {
+        brand = field_without(&html, BRAND, Some(&year_selector));
+    }
     let mut draft = ParfumoFragranceDraft {
-        name: field(&html, "h1 [itemprop='name'], h1 .p_name, h1"),
-        brand: field(
-            &html,
-            "[itemprop='brand'], h1 a[href*='/Brands/'], .p_brand a",
-        ),
+        name,
+        brand,
         image_url: image_link(&field(&html, "meta[property='og:image']")),
         description: field(
             &html,
@@ -1469,8 +1512,7 @@ fn parse_fragrance(body: &str, source_url: String) -> Result<ParfumoFragranceDra
         source_url,
         ..Default::default()
     };
-    // Prefer structured product data when available; do not copy community scores
-    // into the user's personal ratings.
+    // Product metadata can supply details missing from the page heading.
     fn product(value: &serde_json::Value) -> Option<&serde_json::Value> {
         if value.get("@type").is_some_and(|t| {
             t.as_str() == Some("Product")
@@ -1487,13 +1529,17 @@ fn parse_fragrance(body: &str, source_url: String) -> Result<ParfumoFragranceDra
     for script in html.select(&Selector::parse("script[type='application/ld+json']").unwrap()) {
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(&script.inner_html()) {
             if let Some(p) = product(&value) {
-                if let Some(name) = p.get("name").and_then(|v| v.as_str()) {
+                if draft.name.is_empty()
+                    && let Some(name) = p.get("name").and_then(|v| v.as_str())
+                {
                     draft.name = name.trim().to_owned();
                 }
-                if let Some(brand) = p.get("brand").and_then(|v| {
-                    v.as_str()
-                        .or_else(|| v.get("name").and_then(|n| n.as_str()))
-                }) {
+                if draft.brand.is_empty()
+                    && let Some(brand) = p.get("brand").and_then(|v| {
+                        v.as_str()
+                            .or_else(|| v.get("name").and_then(|n| n.as_str()))
+                    })
+                {
                     draft.brand = brand.trim().to_owned();
                 }
                 if let Some(image) = p.get("image").and_then(|v| {
@@ -1516,10 +1562,7 @@ fn parse_fragrance(body: &str, source_url: String) -> Result<ParfumoFragranceDra
     if !bottle_image.is_empty() {
         draft.image_url = bottle_image;
     }
-    let year = field(
-        &html,
-        "[itemprop='releaseDate'], .p_year, a[href*='/Release_Years/']",
-    );
+    let year = field(&html, YEAR);
     draft.year = year
         .split(|c: char| !c.is_ascii_digit())
         .filter_map(|s| s.parse::<i32>().ok())
@@ -1673,6 +1716,21 @@ mod fragrance_tests {
         ).unwrap();
         crate::ensure_fragrance_notes_schema(&mut conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn imports_nested_heading_fields_separately() {
+        let metadata = r#"<script type="application/ld+json">{"@type":"Product","name":"Axis French Avenue 2025","brand":"French Avenue 2025"}</script>"#;
+        for heading in [
+            r#"<h1><span itemprop="name">Axis</span> <span itemprop="brand"><a itemprop="name" href="/Brands/French_Avenue">French Avenue</a> <a href="/Release_Years/2025">2025</a></span></h1>"#,
+            r#"<h1>Axis <span itemprop="brand">French Avenue <span class="p_year">2025</span></span></h1>"#,
+            r#"<h1>Axis <span class="p_brand"><a itemprop="name" href="/Perfumes/French_Avenue">French Avenue</a> <time itemprop="releaseDate" content="2025">2025</time></span></h1>"#,
+        ] {
+            let draft = parse_fragrance(&format!("{metadata}{heading}"), String::new()).unwrap();
+            assert_eq!(draft.name, "Axis");
+            assert_eq!(draft.brand, "French Avenue");
+            assert_eq!(draft.year, Some(2025));
+        }
     }
 
     #[test]
