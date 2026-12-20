@@ -3846,7 +3846,7 @@ dependencies = [
 
 [[package]]
 name = "scentkeep"
-version = "0.2.25"
+version = "0.2.26"
 dependencies = [
  "android-native-keyring-store",
  "csv",
