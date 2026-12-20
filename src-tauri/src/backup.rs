@@ -2,6 +2,7 @@ use super::*;
 #[cfg(target_os = "android")]
 use keyring_android as keyring;
 use serde::{Deserialize, Serialize};
+use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -265,7 +266,12 @@ fn upload_webdav(
             .header(reqwest::header::CONTENT_TYPE, content_type)
             .body(content)
             .send()
-            .map_err(|e| format!("WebDAV upload of {name} failed: {e}"))?;
+            .map_err(|error| {
+                format!(
+                    "WebDAV upload of {name} failed: {}",
+                    webdav_request_error(error)
+                )
+            })?;
         if !response.status().is_success() {
             return Err(format!(
                 "WebDAV upload of {name} failed: HTTP {}",
@@ -284,6 +290,18 @@ fn webdav_client() -> Result<reqwest::blocking::Client, String> {
         .map_err(|e| e.to_string())
 }
 
+fn webdav_request_error(error: reqwest::Error) -> String {
+    let error = error.without_url();
+    let mut message = error.to_string();
+    let mut cause = error.source();
+    while let Some(source) = cause {
+        message.push_str(": ");
+        message.push_str(&source.to_string());
+        cause = source.source();
+    }
+    message
+}
+
 struct WebdavFiles {
     collection: Option<(String, String)>,
     references: Option<String>,
@@ -298,14 +316,19 @@ fn read_webdav(config: &WebdavBackup, password: &str) -> Result<Option<WebdavFil
             .get(destination)
             .basic_auth(&config.username, Some(password))
             .send()
-            .map_err(|e| format!("Could not read {name} from WebDAV: {e}"))?;
+            .map_err(|error| {
+                format!(
+                    "Could not read {name} from WebDAV: {}",
+                    webdav_request_error(error)
+                )
+            })?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             Ok(None)
         } else if response.status().is_success() {
             response
                 .text()
                 .map(Some)
-                .map_err(|e| format!("Could not read {name}: {e}"))
+                .map_err(|error| format!("Could not read {name}: {}", webdav_request_error(error)))
         } else {
             Err(format!(
                 "Could not read {name} from WebDAV: HTTP {}",
@@ -595,7 +618,20 @@ fn write_csv(path: PathBuf, content: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BackupQueue, webdav_url};
+    use super::{BackupQueue, webdav_client, webdav_request_error, webdav_url};
+
+    #[test]
+    fn webdav_request_error_reports_the_cause_without_the_request_url() {
+        let error = webdav_client()
+            .unwrap()
+            .get("ftp://example.com/private-backups")
+            .send()
+            .unwrap_err();
+        let message = webdav_request_error(error);
+        assert!(message.contains("URL scheme is not allowed"), "{message}");
+        assert!(!message.contains("example.com"), "{message}");
+        assert!(!message.contains("private-backups"), "{message}");
+    }
 
     #[test]
     fn queued_changes_share_one_worker_and_keep_latest_revision() {

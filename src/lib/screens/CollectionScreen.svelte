@@ -1,5 +1,6 @@
 <script lang="ts">
   import AsyncImage from '$lib/AsyncImage.svelte';
+  import FragrancePriority from '$lib/FragrancePriority.svelte';
   import { tick } from 'svelte';
   import type { CsvImportReport, Fragrance, WebdavBackup } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
@@ -26,6 +27,7 @@
     onOpen,
     onEdit,
     onDelete,
+    onChangePriority,
     onChangePicture,
     onCopyImage
   }: {
@@ -49,6 +51,7 @@
     onOpen: (item: Fragrance) => void;
     onEdit: (item: Fragrance) => void;
     onDelete: (item: Fragrance) => void;
+    onChangePriority: (id: number, priority?: number) => Promise<string | null>;
     onChangePicture: (item: Fragrance, imageUrl: string) => Promise<void>;
     onCopyImage?: (id: number) => void;
   } = $props();
@@ -110,6 +113,7 @@
   const sortOptions = [
     { value: 'newest', label: 'Recently added' },
     { value: 'oldest', label: 'First added' },
+    { value: 'priority', label: 'Priority' },
     { value: 'title-asc', label: 'Title: A–Z' },
     { value: 'title-desc', label: 'Title: Z–A' }
   ] as const;
@@ -120,6 +124,7 @@
     const addedOrder = (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.id ?? 0) - (b.id ?? 0);
     if (sort === 'newest') return -addedOrder;
     if (sort === 'oldest') return addedOrder;
+    if (sort === 'priority') return b.priority - a.priority || -addedOrder;
     const titleOrder = titleCollator.compare(a.name, b.name);
     return (sort === 'title-asc' ? titleOrder : -titleOrder) || addedOrder;
   }
@@ -303,6 +308,9 @@
                   {#if item.year}<span class="fragrance-year">{item.year}</span>{/if}
                 </div>
               {/if}
+              {#if item.id !== undefined}
+                <div class="card-priority"><FragrancePriority fragrance={item} onChange={onChangePriority} /></div>
+              {/if}
             </div>
             <div class="fragrance-art" aria-hidden="true">
               {#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={60} />{/if}
@@ -381,6 +389,8 @@
 </div>
 
 <style>
+  .card-priority { display: flex; margin-top: var(--space-2xs); }
+  .fragrance-grid:not(.list-layout) .card-priority { justify-content: center; }
   .collection-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -1221,7 +1221,25 @@ async fn fetch_fragrance_page(app: tauri::AppHandle, url: String) -> Result<Stri
         );
         fetch_in_webview(app, path, None).await
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Deserialize)]
+        struct FragrancePage {
+            body: String,
+        }
+
+        let page = app
+            .state::<AndroidBrowser>()
+            .run_mobile_plugin_async::<FragrancePage>(
+                "readFragrancePage",
+                serde_json::json!({ "url": url }),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        check_fragrance_response(&page.body)?;
+        Ok(page.body)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     {
         let _ = app;
         tauri::async_runtime::spawn_blocking(move || {

@@ -41,7 +41,7 @@
     }
   });
 
-  const blank = (): Fragrance => ({ collection: '', name: '', brand: '', year: new Date().getFullYear(), audience: 'Unisex', concentration: 'Eau de Parfum', description: '', topNotes: [], heartNotes: [], baseNotes: [], perfumer: '', bottleRating: null, ratings: { scent: null, longevity: null, sillage: null, bottle: null, valueForMoney: null }, ratingCount: null, imageUrl: '', shelf: 'Collection', bottlesOwned: 0, bottlesFinished: 0, favourite: false, priceBought: null, currentPrice: null });
+  const blank = (): Fragrance => ({ collection: '', name: '', brand: '', year: new Date().getFullYear(), audience: 'Unisex', concentration: 'Eau de Parfum', description: '', topNotes: [], heartNotes: [], baseNotes: [], perfumer: '', bottleRating: null, ratings: { scent: null, longevity: null, sillage: null, bottle: null, valueForMoney: null }, ratingCount: null, priority: 0, imageUrl: '', shelf: 'Collection', bottlesOwned: 0, bottlesFinished: 0, favourite: false, priceBought: null, currentPrice: null });
   const ratingFields = [{ key: 'scent', label: 'Scent' }, { key: 'longevity', label: 'Longevity' }, { key: 'sillage', label: 'Sillage' }, { key: 'bottle', label: 'Bottle' }, { key: 'valueForMoney', label: 'Value for money' }] as const;
   function overallRating(ratings: Fragrance['ratings']): number | null {
     const values = ratingFields.map(({ key }) => ratings[key]).filter((value): value is number => value !== null && Number.isFinite(value));
@@ -438,7 +438,24 @@
     const index = entries.findIndex((item) => item.id === updated.id);
     entries = index < 0
       ? [updated, ...entries]
-      : entries.map((item, itemIndex) => itemIndex === index ? updated : item);
+      : entries.map((item, itemIndex) => itemIndex === index ? { ...updated, priority: item.priority } : item);
+  }
+
+  const priorityChanges = new Map<number, Promise<string | null>>();
+  async function changeFragrancePriority(id: number, priority?: number) {
+    const previous = priorityChanges.get(id);
+    const change = (async () => {
+      await previous?.catch(() => {});
+      const saved = await backend.changeFragrancePriority(id, priority);
+      entries = entries.map((item) => item.id === id ? { ...item, priority: saved.priority } : item);
+      return saved.backupError;
+    })();
+    priorityChanges.set(id, change);
+    try {
+      return await change;
+    } finally {
+      if (priorityChanges.get(id) === change) priorityChanges.delete(id);
+    }
   }
   function normalizedFragrance(item: Fragrance, id: number) {
     const normalizeNotes = (notes: string[]) => notes.map((note) => note.trim()).filter(Boolean);
@@ -977,7 +994,7 @@
     {:else if view === 'form'}
       {#key editorVersion}<EditorScreen bind:fragrance bind:importedNotes={importedFragranceNotes} {entries} noteNames={allNotes} {parfumoStatus} {error} {saving} onSave={save} />{/key}
     {:else if view === 'detail' && selectedFragrance}
-      <DetailsScreen backLabel={detailBackLabel} fragrance={selectedFragrance} {noteImages} accords={fragranceAccords} accordsLoading={fragranceAccordsLoading} accordsError={fragranceAccordsError} onBack={backFromDetail} onEdit={() => startEdit(selectedFragrance)} onCopyImage={canCopyImage ? copyFragranceImage : undefined} />
+      <DetailsScreen backLabel={detailBackLabel} fragrance={selectedFragrance} {noteImages} accords={fragranceAccords} accordsLoading={fragranceAccordsLoading} accordsError={fragranceAccordsError} onBack={backFromDetail} onEdit={() => startEdit(selectedFragrance)} onChangePriority={changeFragrancePriority} onCopyImage={canCopyImage ? copyFragranceImage : undefined} />
     {:else if view === 'note-detail'}
       <NoteDetailScreen note={selectedNote} info={noteImagesByName.get(selectedNote.toLocaleLowerCase())} {entries} usage={noteUsage}
         loadError={noteUsageError || collectionError} loading={collectionLoading} bind:pairing={notePairing}
@@ -1013,7 +1030,7 @@
       <CollectionScreen
         {entries} {activeShelf} {brandsMode} bind:filterShelf={collectionFilter} {collectionLoading} {collectionError} onRetry={loadCollection} {success} {error} {csvReport} {csvBusy} {webdavBackup} {webdavSyncing}
         onSync={syncFromWebdav} onImport={(event) => importCsv(event, 'fragrances')} onExport={() => exportCsv('fragrances')}
-        onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePicture={changeFragrancePicture} onCopyImage={canCopyImage ? copyFragranceImage : undefined}
+        onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePriority={changeFragrancePriority} onChangePicture={changeFragrancePicture} onCopyImage={canCopyImage ? copyFragranceImage : undefined}
       />
     </div>
   </main>

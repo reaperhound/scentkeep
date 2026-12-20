@@ -76,6 +76,15 @@ struct FragranceRow {
     ratings: String,
 }
 
+// Keep the existing CSV columns so older Scentkeep versions can still read the backup.
+#[derive(Default, Serialize, Deserialize)]
+struct BackupRatings {
+    #[serde(flatten)]
+    ratings: Ratings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    priority: Option<u32>,
+}
+
 #[derive(Serialize, Deserialize)]
 struct NoteRow {
     name: String,
@@ -98,6 +107,11 @@ impl TryFrom<FragranceRow> for Fragrance {
     type Error = String;
 
     fn try_from(row: FragranceRow) -> Result<Self, Self::Error> {
+        let backup_ratings = if row.ratings.is_empty() {
+            BackupRatings::default()
+        } else {
+            serde_json::from_str(&row.ratings).map_err(|e| e.to_string())?
+        };
         Ok(Self {
             id: None,
             created_at: String::new(),
@@ -113,12 +127,9 @@ impl TryFrom<FragranceRow> for Fragrance {
             base_notes: notes_from_cell(&row.base_notes)?,
             perfumer: row.perfumer,
             bottle_rating: row.bottle_rating,
-            ratings: if row.ratings.is_empty() {
-                Ratings::default()
-            } else {
-                serde_json::from_str(&row.ratings).map_err(|e| e.to_string())?
-            },
+            ratings: backup_ratings.ratings,
             rating_count: row.rating_count,
+            priority: backup_ratings.priority,
             image_url: row.image_url,
             shelf: row.shelf,
             bottles_owned: row.bottles_owned,
@@ -182,7 +193,11 @@ pub(super) fn fragrance_csv(conn: &Connection) -> Result<String, String> {
                 favourite: fragrance.favourite,
                 price_bought: fragrance.price_bought,
                 current_price: fragrance.current_price,
-                ratings: serde_json::to_string(&fragrance.ratings).map_err(|e| e.to_string())?,
+                ratings: serde_json::to_string(&BackupRatings {
+                    ratings: fragrance.ratings,
+                    priority: fragrance.priority,
+                })
+                .map_err(|e| e.to_string())?,
             })
             .map_err(|e| e.to_string())?;
     }
@@ -409,7 +424,7 @@ pub(super) fn sync_backup(
             fragrance.brand.trim().to_lowercase(),
         );
         if let Some(id) = fragrance_ids.get(&key) {
-            transaction.execute("UPDATE fragrances SET collection = ?1, name = ?2, brand = ?3, year = ?4, audience = ?5, description = ?6, top_notes = ?7, heart_notes = ?8, base_notes = ?9, perfumer = ?10, bottle_rating = ?11, rating_count = ?12, image_url = ?13, shelf = ?14, bottles_owned = ?15, bottles_finished = ?16, favourite = ?17, price_bought = ?18, current_price = ?19, concentration = ?20, ratings = ?22 WHERE id = ?21", params![
+            transaction.execute("UPDATE fragrances SET collection = ?1, name = ?2, brand = ?3, year = ?4, audience = ?5, description = ?6, top_notes = ?7, heart_notes = ?8, base_notes = ?9, perfumer = ?10, bottle_rating = ?11, rating_count = ?12, image_url = ?13, shelf = ?14, bottles_owned = ?15, bottles_finished = ?16, favourite = ?17, price_bought = ?18, current_price = ?19, concentration = ?20, ratings = ?22, priority = COALESCE(?23, priority) WHERE id = ?21", params![
                 fragrance.collection.trim(), fragrance.name.trim(), fragrance.brand.trim(), fragrance.year,
                 fragrance.audience, fragrance.description.trim(),
                 serde_json::to_string(&fragrance.top_notes).map_err(|e| e.to_string())?,
@@ -417,7 +432,7 @@ pub(super) fn sync_backup(
                 serde_json::to_string(&fragrance.base_notes).map_err(|e| e.to_string())?,
                 fragrance.perfumer.trim(), fragrance.ratings.overall().or(fragrance.bottle_rating), fragrance.rating_count, fragrance.image_url.trim(),
                 fragrance.shelf, fragrance.bottles_owned, fragrance.bottles_finished, fragrance.favourite,
-                fragrance.price_bought, fragrance.current_price, fragrance.concentration.trim(), id, serde_json::to_string(&fragrance.ratings).map_err(|e| e.to_string())?
+                fragrance.price_bought, fragrance.current_price, fragrance.concentration.trim(), id, serde_json::to_string(&fragrance.ratings).map_err(|e| e.to_string())?, fragrance.priority
             ]).map_err(|e| e.to_string())?;
             replace_fragrance_notes(
                 &transaction,
@@ -518,7 +533,8 @@ mod tests {
             shelf TEXT NOT NULL DEFAULT 'Collection', bottles_owned INTEGER NOT NULL DEFAULT 0,
             bottles_finished INTEGER NOT NULL DEFAULT 0, favourite INTEGER NOT NULL DEFAULT 0,
             price_bought REAL, current_price REAL, concentration TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            priority INTEGER NOT NULL DEFAULT 0
         ); CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]');
         CREATE TABLE fragrance_notes (
             fragrance_id INTEGER NOT NULL REFERENCES fragrances(id) ON DELETE CASCADE,
@@ -548,10 +564,40 @@ mod tests {
         let repeated = import_fragrances(&mut conn, content).unwrap();
         assert_eq!(repeated.imported, 0);
         assert_eq!(repeated.duplicates.len(), 2);
+        let saved = load_fragrances(&conn).unwrap().pop().unwrap();
+        assert_eq!(saved.priority, Some(0));
+        let id = saved.id.unwrap();
+        assert_eq!(write_fragrance_priority(&conn, id, None).unwrap(), 1);
+        assert_eq!(write_fragrance_priority(&conn, id, None).unwrap(), 2);
+        assert_eq!(write_fragrance_priority(&conn, id, Some(7)).unwrap(), 7);
+        assert_eq!(write_fragrance_priority(&conn, id, None).unwrap(), 8);
         let exported = fragrance_csv(&conn).unwrap();
         let mut next = test_db();
         assert_eq!(import_fragrances(&mut next, &exported).unwrap().imported, 1);
-        assert_eq!(load_fragrances(&next).unwrap()[0].top_notes, vec!["Rose"]);
+        let restored = load_fragrances(&next).unwrap().pop().unwrap();
+        assert_eq!(restored.top_notes, vec!["Rose"]);
+        assert_eq!(restored.priority, Some(8));
+    }
+
+    #[test]
+    fn webdav_sync_preserves_priority_from_legacy_csv_and_restores_explicit_zero() {
+        let legacy = concat!(
+            "collection,name,brand,year,audience,description,top_notes,heart_notes,base_notes,perfumer,bottle_rating,rating_count,image_url\n",
+            "Fresh,Rose,Maison,2024,Unisex,,[],[],[],,,,\n"
+        );
+        let notes = "name,image_url\n";
+        let mut target = test_db();
+        import_fragrances(&mut target, legacy).unwrap();
+        let id = load_fragrances(&target).unwrap()[0].id.unwrap();
+        write_fragrance_priority(&target, id, Some(5)).unwrap();
+        sync_backup(&mut target, Some((legacy, notes)), None).unwrap();
+        assert_eq!(load_fragrances(&target).unwrap()[0].priority, Some(5));
+
+        let mut source = test_db();
+        import_fragrances(&mut source, legacy).unwrap();
+        let backup = fragrance_csv(&source).unwrap();
+        sync_backup(&mut target, Some((&backup, notes)), None).unwrap();
+        assert_eq!(load_fragrances(&target).unwrap()[0].priority, Some(0));
     }
 
     #[test]

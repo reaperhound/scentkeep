@@ -2,10 +2,11 @@
   import AsyncImage from '$lib/AsyncImage.svelte';
   import type { AccordBar, Fragrance, NoteImage } from '$lib/backend';
   import AccordBars from '$lib/AccordBars.svelte';
+  import FragrancePriority from '$lib/FragrancePriority.svelte';
   import NavIcon from '$lib/NavIcon.svelte';
   import './fragrance-detail.css';
 
-  let { fragrance, noteImages, accords, accordsLoading, accordsError, backLabel = 'Back to collection', onBack, onEdit, onCopyImage }: {
+  let { fragrance, noteImages, accords, accordsLoading, accordsError, backLabel = 'Back to collection', onBack, onEdit, onChangePriority, onCopyImage }: {
     fragrance: Fragrance;
     noteImages: NoteImage[];
     accords: AccordBar[];
@@ -14,6 +15,7 @@
     backLabel?: string;
     onBack: () => void;
     onEdit: () => void;
+    onChangePriority: (id: number, priority?: number) => Promise<string | null>;
     onCopyImage?: (id: number) => void;
   } = $props();
 
@@ -83,6 +85,16 @@
       <AccordBars {accords} loading={accordsLoading} error={accordsError} />
     </div>
 
+    {#if fragrance.id !== undefined}
+      <section class="fragrance-glass priority-card" aria-labelledby="fragrance-priority">
+        <div>
+          <h2 id="fragrance-priority">Priority level</h2>
+          <p>Tap Priority for each recommendation, or set the level yourself.</p>
+        </div>
+        <FragrancePriority {fragrance} manual onChange={onChangePriority} />
+      </section>
+    {/if}
+
     <section aria-labelledby="fragrance-pyramid">
       <h2 id="fragrance-pyramid">Fragrance pyramid</h2>
       <div class="fragrance-stages">
@@ -136,3 +148,19 @@
     {#if fragrance.description}<p class="fragrance-description fragrance-glass">{fragrance.description}</p>{/if}
   </div>
 </article>
+
+<style>
+  .priority-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+  }
+  .priority-card p {
+    margin-top: var(--space-2xs);
+    color: var(--color-ink-2);
+    font-size: var(--text-sm);
+  }
+</style>

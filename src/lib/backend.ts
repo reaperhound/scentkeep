@@ -57,7 +57,7 @@ export type Fragrance = {
   audience: string; concentration: string; description: string; topNotes: string[]; heartNotes: string[];
   baseNotes: string[]; perfumer: string; bottleRating: number | null;
   ratings: { scent: number | null; longevity: number | null; sillage: number | null; bottle: number | null; valueForMoney: number | null };
-  ratingCount: number | null; imageUrl: string;
+  ratingCount: number | null; priority: number; imageUrl: string;
   shelf: 'Collection' | 'Wishlist' | 'Empties'; bottlesOwned: number; bottlesFinished: number; favourite: boolean; priceBought: number | null; currentPrice: number | null;
 };
 
@@ -86,6 +86,8 @@ export const backend = {
   getFragranceAccords: (fragranceId: number) => invoke<AccordBar[]>('get_fragrance_accords', { fragranceId }),
   saveFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<number>('save_fragrance', { fragrance, parfumoNotes }),
   updateFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<void>('update_fragrance', { fragrance, parfumoNotes }),
+  changeFragrancePriority: (id: number, priority?: number) =>
+    tauriInvoke<{ priority: number; backupError: string | null }>('change_fragrance_priority', { id, priority }),
   deleteFragrance: (id: number) => invoke<void>('delete_fragrance', { id }),
   listNoteImages: () => invoke<NoteImage[]>('list_note_images'),
   getNoteUsage: (name: string) => invoke<NoteUsage>('get_note_usage', { name }),

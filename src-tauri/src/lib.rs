@@ -1,4 +1,4 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use tauri::Manager;
@@ -34,6 +34,8 @@ struct Fragrance {
     #[serde(default)]
     ratings: Ratings,
     rating_count: Option<i32>,
+    #[serde(default)]
+    priority: Option<u32>,
     image_url: String,
     #[serde(default = "default_shelf")]
     shelf: String,
@@ -120,6 +122,7 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
         bottle_rating REAL,
         ratings TEXT NOT NULL DEFAULT '{}',
         rating_count INTEGER,
+        priority INTEGER NOT NULL DEFAULT 0,
         image_url TEXT NOT NULL,
         shelf TEXT NOT NULL DEFAULT 'Collection',
         bottles_owned INTEGER NOT NULL DEFAULT 0,
@@ -170,6 +173,7 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
         ("current_price", "REAL"),
         ("concentration", "TEXT NOT NULL DEFAULT ''"),
         ("ratings", "TEXT NOT NULL DEFAULT '{}'"),
+        ("priority", "INTEGER NOT NULL DEFAULT 0"),
     ];
     for (name, definition) in columns {
         let exists: bool = conn
@@ -456,14 +460,14 @@ async fn save_fragrance(
 }
 
 fn insert_fragrance(conn: &Connection, fragrance: &Fragrance) -> Result<i64, String> {
-    conn.execute("INSERT INTO fragrances (collection, name, brand, year, audience, description, top_notes, heart_notes, base_notes, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)", params![
+    conn.execute("INSERT INTO fragrances (collection, name, brand, year, audience, description, top_notes, heart_notes, base_notes, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings, priority)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)", params![
         fragrance.collection.trim(), fragrance.name.trim(), fragrance.brand.trim(), fragrance.year,
         fragrance.audience, fragrance.description.trim(),
         serde_json::to_string(&fragrance.top_notes).map_err(|e| e.to_string())?,
         serde_json::to_string(&fragrance.heart_notes).map_err(|e| e.to_string())?,
         serde_json::to_string(&fragrance.base_notes).map_err(|e| e.to_string())?,
-        fragrance.perfumer.trim(), fragrance.ratings.overall().or(fragrance.bottle_rating), fragrance.rating_count, fragrance.image_url.trim(), fragrance.shelf, fragrance.bottles_owned, fragrance.bottles_finished, fragrance.favourite, fragrance.price_bought, fragrance.current_price, fragrance.concentration.trim(), serde_json::to_string(&fragrance.ratings).map_err(|e| e.to_string())?
+        fragrance.perfumer.trim(), fragrance.ratings.overall().or(fragrance.bottle_rating), fragrance.rating_count, fragrance.image_url.trim(), fragrance.shelf, fragrance.bottles_owned, fragrance.bottles_finished, fragrance.favourite, fragrance.price_bought, fragrance.current_price, fragrance.concentration.trim(), serde_json::to_string(&fragrance.ratings).map_err(|e| e.to_string())?, fragrance.priority.unwrap_or_default()
     ]).map_err(|e| e.to_string())?;
     let id = conn.last_insert_rowid();
     replace_fragrance_notes(
@@ -527,6 +531,42 @@ async fn update_fragrance(
 }
 
 #[tauri::command]
+fn change_fragrance_priority(
+    app: tauri::AppHandle,
+    id: i64,
+    priority: Option<u32>,
+) -> Result<PriorityUpdate, String> {
+    let priority = write_fragrance_priority(&database(&app)?, id, priority)?;
+    Ok(PriorityUpdate {
+        priority,
+        backup_error: backup::after_change(&app).err(),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PriorityUpdate {
+    priority: u32,
+    backup_error: Option<String>,
+}
+
+fn write_fragrance_priority(
+    conn: &Connection,
+    id: i64,
+    priority: Option<u32>,
+) -> Result<u32, String> {
+    conn.query_row(
+        "UPDATE fragrances SET priority = COALESCE(?1, MIN(priority + 1, ?2))
+         WHERE id = ?3 RETURNING priority",
+        params![priority, u32::MAX, id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "Fragrance not found".into())
+}
+
+#[tauri::command]
 fn delete_fragrance(app: tauri::AppHandle, id: i64) -> Result<(), String> {
     let conn = database(&app)?;
     let changed = conn
@@ -574,7 +614,7 @@ fn load_fragrances(conn: &Connection) -> Result<Vec<Fragrance>, String> {
             note_layers.entry(id).or_default()[index].push(name);
         }
     }
-    let mut statement = conn.prepare("SELECT id, collection, name, brand, year, audience, description, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings, created_at FROM fragrances ORDER BY id DESC").map_err(|e| e.to_string())?;
+    let mut statement = conn.prepare("SELECT id, collection, name, brand, year, audience, description, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings, created_at, priority FROM fragrances ORDER BY id DESC").map_err(|e| e.to_string())?;
     let rows = statement
         .query_map([], |row| {
             let id = row.get::<_, i64>(0)?;
@@ -596,6 +636,7 @@ fn load_fragrances(conn: &Connection) -> Result<Vec<Fragrance>, String> {
                 bottle_rating: row.get(8)?,
                 ratings: serde_json::from_str(&row.get::<_, String>(18)?).unwrap_or_default(),
                 rating_count: row.get(9)?,
+                priority: Some(row.get(20)?),
                 image_url: row.get(10)?,
                 shelf: row.get(11)?,
                 bottles_owned: row.get(12)?,
@@ -965,6 +1006,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             save_fragrance,
             update_fragrance,
+            change_fragrance_priority,
             delete_fragrance,
             list_fragrances,
             copy_fragrance_image,
@@ -1137,6 +1179,7 @@ mod tests {
             bottle_rating: None,
             ratings: Ratings::default(),
             rating_count: None,
+            priority: None,
             image_url: String::new(),
             shelf: default_shelf(),
             bottles_owned: 0,
