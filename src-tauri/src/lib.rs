@@ -7,6 +7,7 @@ mod accords;
 mod backup;
 mod csv_io;
 mod fragrantica;
+mod lists;
 mod note_categories;
 mod note_usage;
 mod parfumo;
@@ -102,7 +103,11 @@ fn default_shelf() -> String {
 fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let mut conn = Connection::open(dir.join("scentkeep.sqlite3")).map_err(|e| e.to_string())?;
+    let conn = Connection::open(dir.join("scentkeep.sqlite3")).map_err(|e| e.to_string())?;
+    initialize_database(conn)
+}
+
+fn initialize_database(mut conn: Connection) -> Result<Connection, String> {
     conn.execute_batch("PRAGMA foreign_keys = ON;")
         .map_err(|e| e.to_string())?;
     conn.execute_batch(
@@ -132,6 +137,11 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
         current_price REAL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS custom_lists (name TEXT PRIMARY KEY COLLATE NOCASE);
+    CREATE TABLE IF NOT EXISTS list_members (
+        list_name TEXT COLLATE NOCASE NOT NULL REFERENCES custom_lists(name) ON DELETE CASCADE ON UPDATE CASCADE,
+        fragrance_id INTEGER NOT NULL REFERENCES fragrances(id) ON DELETE CASCADE,
+        PRIMARY KEY(list_name, fragrance_id));
     CREATE TABLE IF NOT EXISTS note_images (
         name TEXT PRIMARY KEY COLLATE NOCASE,
         image_data_url TEXT NOT NULL,
@@ -192,6 +202,7 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
         }
     }
     ensure_fragrance_notes_schema(&mut conn)?;
+    backup::ensure_clock(&conn)?;
     Ok(conn)
 }
 
@@ -1009,6 +1020,8 @@ pub fn run() {
             change_fragrance_priority,
             delete_fragrance,
             list_fragrances,
+            lists::custom_lists,
+            lists::edit_list,
             copy_fragrance_image,
             references::list_references,
             references::save_reference,

@@ -29,6 +29,7 @@ pub(crate) fn list_references(app: tauri::AppHandle) -> Result<Vec<Reference>, S
     load_references(&super::database(&app)?)
 }
 
+#[cfg(test)]
 pub(super) fn backup_json(conn: &Connection) -> Result<String, String> {
     serde_json::to_string(&load_references(conn)?).map_err(|error| error.to_string())
 }
@@ -57,7 +58,7 @@ pub(super) fn merge_backup(transaction: &Transaction<'_>, json: &str) -> Result<
     Ok(added)
 }
 
-fn load_references(conn: &Connection) -> Result<Vec<Reference>, String> {
+pub(super) fn load_references(conn: &Connection) -> Result<Vec<Reference>, String> {
     let mut statement = conn
         .prepare(
             "SELECT id, title, url, note, thumbnail, tags FROM saved_references ORDER BY id DESC",

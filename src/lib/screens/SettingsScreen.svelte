@@ -117,7 +117,7 @@
     <button class="primary-button" type="button" disabled={choosingBackupFolder || !isTauri()} onclick={onChooseFolder}>{choosingBackupFolder ? 'Choosing…' : backupFolder ? 'Change folder' : 'Choose folder'}</button>
   </section>
   <section class="settings-card webdav-card" aria-labelledby="webdav-settings-title">
-    <div class="settings-card-header"><div><h2 id="webdav-settings-title">WebDAV backup</h2><p>Back up fragrances, notes, and references to an HTTPS WebDAV folder after changes.</p></div><span class:configured={!!webdavBackup} class="backup-status">{webdavBackup ? 'Connected' : 'Not connected'}</span></div>
+    <div class="settings-card-header"><div><h2 id="webdav-settings-title">WebDAV backup</h2><p>Fragrances, notes, references, and custom lists sync to WebDAV after changes. Scentkeep checks for a newer backup when you open the app.</p></div><span class:configured={!!webdavBackup} class="backup-status">{webdavBackup ? 'Connected' : 'Not connected'}</span></div>
     {#if webdavBackup?.needsSync}<p class="settings-hint">This folder already has backups. Open your collection and select Sync from WebDAV before making changes; uploads are paused until then.</p>{/if}
     <form class="webdav-form" onsubmit={onSaveWebdav}>
       <label class="field">WebDAV folder URL<input type="url" required placeholder="https://cloud.example.com/remote.php/dav/files/you/Scentkeep/" bind:value={webdavUrl} disabled={webdavBusy || !isTauri()} /></label>

@@ -389,6 +389,7 @@
 </div>
 
 <style>
+  .collection-toolbar .collection-sync:disabled { opacity: .48; filter: grayscale(1); cursor: wait; }
   .card-priority { display: flex; margin-top: var(--space-2xs); }
   .fragrance-grid:not(.list-layout) .card-priority { justify-content: center; }
   .collection-toolbar {

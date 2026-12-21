@@ -33,7 +33,7 @@ pub(super) struct ImportReport {
     duplicates: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct SyncReport {
     fragrances_added: usize,
@@ -380,15 +380,44 @@ pub(super) fn sync_backup(
     collection: Option<(&str, &str)>,
     references_json: Option<&str>,
 ) -> Result<SyncReport, String> {
+    let transaction = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    let report = apply_backup(&transaction, collection, references_json, false)?;
+    transaction.commit().map_err(|e| e.to_string())?;
+    Ok(report)
+}
+
+pub(super) fn apply_backup(
+    transaction: &rusqlite::Transaction<'_>,
+    collection: Option<(&str, &str)>,
+    references_json: Option<&str>,
+    replace: bool,
+) -> Result<SyncReport, String> {
     let (fragrances, notes) = match collection {
         Some((fragrances_csv, notes_csv)) => {
             (parse_fragrances(fragrances_csv)?, parse_notes(notes_csv)?)
         }
         None => Default::default(),
     };
-    let transaction = conn
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(|e| e.to_string())?;
+    if replace {
+        let incoming: HashSet<_> = fragrances
+            .iter()
+            .map(|(_, f)| (f.name.trim().to_lowercase(), f.brand.trim().to_lowercase()))
+            .collect();
+        for f in load_fragrances(transaction)? {
+            if !incoming.contains(&(f.name.trim().to_lowercase(), f.brand.trim().to_lowercase())) {
+                transaction
+                    .execute("DELETE FROM fragrances WHERE id = ?", [f.id])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        transaction
+            .execute_batch(
+                "DELETE FROM note_images; DELETE FROM saved_references; DELETE FROM custom_lists;",
+            )
+            .map_err(|e| e.to_string())?;
+    }
     let mut fragrance_ids = HashMap::new();
     for saved in load_fragrances(&transaction)? {
         fragrance_ids.insert(
@@ -474,7 +503,6 @@ pub(super) fn sync_backup(
         report.references_added = references::merge_backup(&transaction, json)
             .map_err(|error| format!("Could not import the References backup: {error}"))?;
     }
-    transaction.commit().map_err(|e| e.to_string())?;
     Ok(report)
 }
 

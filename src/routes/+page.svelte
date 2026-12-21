@@ -18,6 +18,7 @@
   import EditorScreen from '$lib/screens/EditorScreen.svelte';
   import NotesScreen from '$lib/screens/NotesScreen.svelte';
   import NoteDetailScreen from '$lib/screens/NoteDetailScreen.svelte';
+  import ListsScreen from '$lib/screens/ListsScreen.svelte';
   import ReferencesScreen from '$lib/screens/ReferencesScreen.svelte';
   import SettingsScreen from '$lib/screens/SettingsScreen.svelte';
   import { mountLiquidGlass } from '$lib/liquidGlass';
@@ -51,10 +52,12 @@
   let importedFragranceNotes = $state<ParfumoNote[]>([]);
   let entries = $state<Fragrance[]>([]);
   let editorVersion = $state(0);
-  let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'note-detail' | 'references' | 'detail' | 'settings'>('dashboard');
+  let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'note-detail' | 'references' | 'lists' | 'detail' | 'settings'>('dashboard');
   let collectionLoading = $state(true);
   let collectionError = $state('');
-  let detailOrigin = $state<'dashboard' | 'library' | 'note-detail'>('library');
+  let selectedList = $state('');
+  let restoreVersion = $state(0);
+  let detailOrigin = $state<'lists' | 'dashboard' | 'library' | 'note-detail'>('library');
   let selectedNote = $state('');
   let notePairing = $state('');
   let noteUsage = $state<NoteUsage | null>(null);
@@ -63,7 +66,7 @@
   let brandsMode = $state(false);
   let activeShelf = $state<'Collection' | 'Wishlist' | 'Empties'>('Collection');
   const inNotes = $derived(view === 'notes' || view === 'note-detail' || (view === 'detail' && detailOrigin === 'note-detail'));
-  const detailOriginLabel = $derived(detailOrigin === 'dashboard' ? 'Dashboard' : detailOrigin === 'note-detail' ? selectedNote : brandsMode ? 'Brands' : activeShelf);
+  const detailOriginLabel = $derived(detailOrigin === 'lists' ? 'Custom lists' : detailOrigin === 'dashboard' ? 'Dashboard' : detailOrigin === 'note-detail' ? selectedNote : brandsMode ? 'Brands' : activeShelf);
   const detailBackLabel = $derived(`Back to ${detailOrigin === 'note-detail' ? selectedNote : detailOriginLabel.toLowerCase()}`);
   let collectionFilter = $state<Fragrance['shelf'] | null>(null);
   // Capture the outgoing list before Svelte replaces its DOM, then restore
@@ -342,13 +345,15 @@
       document.documentElement.classList.toggle('native-mobile', mobile);
       updateSupportReady = true;
     });
+    await Promise.allSettled([collectionRequest, noteImagesRequest, backupSettingsRequest]);
+    if (webdavBackup) await syncFromWebdav(true);
     const parfumoRequest = backend.parfumoStatus().then(async (status) => {
       parfumoStatus = status;
       if (!status.connected) return;
       await refreshNoteMetadata('missing', false, () => { refreshedNoteImagesLoaded = true; });
     }).catch((cause) => error = `Could not load Parfumo connection: ${String(cause)}`);
 
-    await Promise.allSettled([collectionRequest, noteImagesRequest, backupSettingsRequest, updateSupportRequest, parfumoRequest]);
+    await Promise.allSettled([updateSupportRequest, parfumoRequest]);
     void checkForUpdates(true);
   });
 
@@ -357,6 +362,7 @@
     let disposed = false;
     let backupEventCount = 0;
     let stopBackupEvents: (() => void) | undefined;
+    let stopRestoreEvents: (() => void) | undefined;
     let stopCloseEvents: (() => void) | undefined;
     void (async () => {
       stopBackupEvents = await listen<BackupStatus>('backup-status', (event) => {
@@ -365,6 +371,11 @@
         if (backupStatus.state !== 'running' && backupStatus.state !== 'queued') closeBackupDialogOpen = false;
       });
       if (disposed) { stopBackupEvents(); return; }
+      stopRestoreEvents = await listen('webdav-restored', () => {
+        restoreVersion++;
+        void refreshNotesAndFragrances().catch(cause => error = String(cause));
+      });
+      if (disposed) { stopRestoreEvents(); return; }
       const eventsBeforeStatus = backupEventCount;
       const initialBackupStatus = await backend.getBackupStatus();
       if (backupEventCount === eventsBeforeStatus) backupStatus = initialBackupStatus;
@@ -377,7 +388,7 @@
       });
       if (disposed) stopCloseEvents();
     })().catch((cause) => error = `Could not monitor backups: ${String(cause)}`);
-    return () => { disposed = true; stopBackupEvents?.(); stopCloseEvents?.(); };
+    return () => { disposed = true; stopRestoreEvents?.(); stopBackupEvents?.(); stopCloseEvents?.(); };
   });
 
   async function closeWithPendingBackup() {
@@ -499,10 +510,9 @@
       webdavUsername = webdavBackup.username;
       webdavPassword = '';
       backupDialogOpen = false;
-      success = webdavBackup.needsSync
-        ? 'WebDAV connected. Sync from WebDAV on the collection page before making changes.'
-        : 'WebDAV connected. Backups will upload after changes.';
+      success = 'WebDAV connected. Backups will upload after changes.';
       error = '';
+      if (webdavBackup.needsSync) await syncFromWebdav();
     } catch (e) { error = `Could not connect WebDAV backup: ${String(e)}`; }
     finally { webdavBusy = false; }
   }
@@ -517,15 +527,19 @@
     } catch (e) { error = `Could not disconnect WebDAV backup: ${String(e)}`; }
     finally { webdavBusy = false; }
   }
-  async function syncFromWebdav() {
+  async function syncFromWebdav(silent = false) {
     if (webdavSyncing) return;
     webdavSyncing = true;
     error = ''; success = '';
     try {
       const report = await backend.syncFromWebdav();
       if (webdavBackup) webdavBackup = { ...webdavBackup, needsSync: false };
-      await refreshNotesAndFragrances();
-      success = `Synced from WebDAV. Added ${report.fragrancesAdded} fragrances, ${report.notesAdded} notes, and ${report.referencesAdded} references. Updated ${report.fragrancesUpdated} fragrances and ${report.notesUpdated} notes.`;
+      if (report || silent) await refreshNotesAndFragrances();
+      if (!report) {
+        if (!silent) success = 'WebDAV is up to date.';
+        return;
+      }
+      if (!silent) success = `Synced from WebDAV. Added ${report.fragrancesAdded} fragrances, ${report.notesAdded} notes, and ${report.referencesAdded} references. Updated ${report.fragrancesUpdated} fragrances and ${report.notesUpdated} notes.`;
     } catch (e) { error = `Could not sync from WebDAV: ${String(e)}`; }
     finally { webdavSyncing = false; }
   }
@@ -739,6 +753,7 @@
   function showDashboard() { view = 'dashboard'; brandsMode = false; error = ''; success = ''; void closeNavigation(); }
   function backFromDetail() {
     if (detailOrigin === 'dashboard') showDashboard();
+    else if (detailOrigin === 'lists') view = 'lists';
     else if (detailOrigin === 'note-detail') {
       view = 'note-detail';
       void focusNoteHeading();
@@ -839,7 +854,7 @@
     }
   }
   function openDetail(item: Fragrance) {
-    detailOrigin = view === 'dashboard' || view === 'note-detail' ? view : 'library';
+    detailOrigin = view === 'lists' || view === 'dashboard' || view === 'note-detail' ? view : 'library';
     selectedId = item.id ?? null; view = 'detail'; error = ''; success = '';
     fragranceAccords = [];
     fragranceAccordsError = '';
@@ -965,6 +980,7 @@
     {#each ['Collection', 'Wishlist', 'Empties'] as shelf}
       <button title={shelf} aria-current={view === 'library' && !brandsMode && activeShelf === shelf ? 'page' : undefined} class:active={view === 'library' && !brandsMode && activeShelf === shelf} class="nav-link" onclick={() => showShelf(shelf as typeof activeShelf)}><span class="nav-icon"><NavIcon name={shelf === 'Wishlist' ? 'wishlist' : shelf === 'Collection' ? 'collection' : 'empties'} size={18} /></span><span class="nav-text">{shelf}</span>{#if !collectionLoading && !collectionError}<em>{entries.filter((item) => item.shelf === shelf).length}</em>{/if}</button>
     {/each}
+    <button title="Custom lists" aria-current={view === 'lists' ? 'page' : undefined} class:active={view === 'lists'} class="nav-link" onclick={() => { view = 'lists'; void closeNavigation(); }}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Custom lists</span></button>
     <button title="Brands" aria-current={view === 'library' && brandsMode ? 'page' : undefined} class:active={view === 'library' && brandsMode} class="nav-link" onclick={showBrands}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Brands</span></button>
     <button title="Perfume notes" aria-current={inNotes ? 'page' : undefined} class:active={inNotes} class="nav-link" onclick={showNotes}><span class="nav-icon"><NavIcon name="notes" size={18} /></span><span class="nav-text">Perfume notes</span><em>{allNotes.length}</em></button>
     <button title="References" aria-current={view === 'references' ? 'page' : undefined} class:active={view === 'references'} class="nav-link" onclick={showReferences}><span class="nav-icon"><NavIcon name="link" size={18} /></span><span class="nav-text">References</span></button>
@@ -978,7 +994,7 @@
       <div class="topbar-inner">
         <button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-controls="main-navigation" aria-expanded={mobileSidebarOpen} bind:this={mobileMenuButton} onclick={openNavigation}><NavIcon name="menu" /></button>
         {#if view !== 'library' && view !== 'dashboard'}<button class="top-back" type="button" aria-label={view === 'detail' ? detailBackLabel : view === 'note-detail' ? "Back to perfume notes" : "Back to dashboard"} onclick={() => view === 'detail' ? backFromDetail() : view === 'note-detail' ? backToNotes() : showDashboard()}><NavIcon name="back" /></button>{/if}
-        <nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' ? detailOriginLabel : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else if view === 'note-detail'}<button onclick={backToNotes}>Perfume notes</button><span>/</span><span aria-current="page">{selectedNote}</span>{:else if view === 'references'}<span aria-current="page">References</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav>
+        <nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' ? detailOriginLabel : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else if view === 'note-detail'}<button onclick={backToNotes}>Perfume notes</button><span>/</span><span aria-current="page">{selectedNote}</span>{:else if view === 'lists'}<span aria-current="page">Custom lists</span>{:else if view === 'references'}<span aria-current="page">References</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav>
         <div class="top-actions">
           <button class="update-check" aria-label={checkingUpdate ? 'Checking for updates' : 'Check for updates'} title={checkingUpdate ? 'Checking for updates' : 'Check for updates'} onclick={() => checkForUpdates()} disabled={!updateSupportReady || checkingUpdate || installingUpdate}><NavIcon name="refresh" size={18} />{checkingUpdate ? 'Checking…' : 'Check for updates'}</button>
           <span class="local-badge" title="Saved locally"><span class="local-text">Saved locally</span></span>
@@ -1015,7 +1031,9 @@
         onSetImage={setNoteImage} onRemoveImage={removeNoteImage} onChangePage={changeNotePage} onOpenNote={openNote}
       />
     {:else if view === 'references'}
-      <ReferencesScreen />
+      {#key restoreVersion}<ReferencesScreen />{/key}
+    {:else if view === 'lists'}
+      {#key restoreVersion}<ListsScreen {entries} bind:selected={selectedList} onOpen={openDetail} />{/key}
     {:else if view === 'settings'}
       <SettingsScreen
         {success} {error} {backupFolder} {choosingBackupFolder} {webdavBackup}
@@ -1028,8 +1046,8 @@
     {/if}
     <div hidden={view !== 'library'}>
       <CollectionScreen
-        {entries} {activeShelf} {brandsMode} bind:filterShelf={collectionFilter} {collectionLoading} {collectionError} onRetry={loadCollection} {success} {error} {csvReport} {csvBusy} {webdavBackup} {webdavSyncing}
-        onSync={syncFromWebdav} onImport={(event) => importCsv(event, 'fragrances')} onExport={() => exportCsv('fragrances')}
+        {entries} {activeShelf} {brandsMode} bind:filterShelf={collectionFilter} {collectionLoading} {collectionError} onRetry={loadCollection} {success} {error} {csvReport} {csvBusy} {webdavBackup} webdavSyncing={webdavSyncing || webdavBusy || backupStatus.state === 'running' || backupStatus.state === 'queued'}
+        onSync={() => syncFromWebdav()} onImport={(event) => importCsv(event, 'fragrances')} onExport={() => exportCsv('fragrances')}
         onAdd={startNew} onOpen={openDetail} onEdit={startEdit} onDelete={remove} onChangePriority={changeFragrancePriority} onChangePicture={changeFragrancePicture} onCopyImage={canCopyImage ? copyFragranceImage : undefined}
       />
     </div>

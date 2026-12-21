@@ -61,6 +61,8 @@ export type Fragrance = {
   shelf: 'Collection' | 'Wishlist' | 'Empties'; bottlesOwned: number; bottlesFinished: number; favourite: boolean; priceBought: number | null; currentPrice: number | null;
 };
 
+export type CustomList = { name: string; members: [string, string][] };
+export type ListEdit = { action: 'create' | 'delete' } | { action: 'rename'; name: string } | { action: 'member'; id: number; included: boolean };
 export type NoteImage = { name: string; imageUrl: string; parfumoUrl: string; categories: string[]; usageCount: number };
 export type NoteUsage = {
   fragrances: { id: number; positions: ('Top' | 'Heart' | 'Base')[] }[];
@@ -81,6 +83,8 @@ export type WebdavSyncReport = { fragrancesAdded: number; fragrancesUpdated: num
 export type BackupStatus = { state: 'idle' | 'queued' | 'running' | 'error'; error: string | null };
 
 export const backend = {
+  customLists: () => invoke<CustomList[]>('custom_lists'),
+  editList: (list: string, edit: ListEdit) => invoke<CustomList[]>('edit_list', {list, edit}),
   listFragrances: () => invoke<Fragrance[]>('list_fragrances'),
   copyFragranceImage: (id: number) => tauriInvoke<void>('copy_fragrance_image', { id }),
   getFragranceAccords: (fragranceId: number) => invoke<AccordBar[]>('get_fragrance_accords', { fragranceId }),
@@ -112,7 +116,7 @@ export const backend = {
   getWebdavBackup: () => invoke<WebdavBackup | null>('get_webdav_backup'),
   setWebdavBackup: (url: string, username: string, password: string) => invoke<WebdavBackup>('set_webdav_backup', { url, username, password }),
   disconnectWebdavBackup: () => invoke<void>('disconnect_webdav_backup'),
-  syncFromWebdav: () => invoke<WebdavSyncReport>('sync_from_webdav'),
+  syncFromWebdav: () => invoke<WebdavSyncReport | null>('sync_from_webdav'),
   getBackupStatus: () => invoke<BackupStatus>('backup_status'),
   retryBackup: () => invoke<void>('retry_backup'),
   exportFragrancesCsv: (path: string) => invoke<void>('export_fragrances_csv', { path }),
