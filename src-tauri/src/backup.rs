@@ -828,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn two_devices_sync_list_edits_and_skip_unchanged_snapshots() {
+    fn two_devices_sync_list_and_priority_edits_and_skip_unchanged_snapshots() {
         use super::*;
         use std::io::{BufRead, BufReader, Read, Write};
         use std::net::TcpListener;
@@ -839,7 +839,8 @@ mod tests {
             let mut body = Vec::new();
             let mut version = 0;
             for method in [
-                "GET", "GET", "GET", "GET", "PUT", "GET", "GET", "PUT", "GET", "GET",
+                "GET", "GET", "GET", "GET", "PUT", "GET", "GET", "PUT", "GET", "GET", "PUT", "GET",
+                "GET",
             ] {
                 let (mut socket, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(&socket);
@@ -928,6 +929,11 @@ mod tests {
             memberships(&first),
             serde_json::json!([{"name":"Empty","members":[]}])
         );
+        let fragrance = load_fragrances(&first).unwrap().pop().unwrap();
+        write_fragrance_priority(&first, fragrance.id.unwrap(), None).unwrap();
+        assert!(!sync(&mut first, &mut a));
+        assert!(sync(&mut second, &mut b));
+        assert_eq!(load_fragrances(&second).unwrap()[0].priority, Some(1));
         assert!(!sync(&mut first, &mut a));
         assert_eq!(changed(&first).unwrap(), changed(&second).unwrap());
         server.join().unwrap();
