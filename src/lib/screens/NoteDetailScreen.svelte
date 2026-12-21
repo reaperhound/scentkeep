@@ -97,25 +97,26 @@
               <button class="clear-pairing" type="button" onclick={clearPairing}>Clear filter</button>
             {/if}
           </div>
-          <ul class="relationship-list">
+          <ul class="fragrance-grid note-fragrance-grid">
             {#each visibleFragranceIds as fragranceId (fragranceId)}
               {@const fragrance = entriesById.get(fragranceId)}
               {#if fragrance}
-                <li>
-                  <button type="button" class="relationship-row fragrance-row" onclick={() => onOpenFragrance(fragrance)}>
-                    <span class="bottle-image">
-                      {#if fragrance.imageUrl}
-                        <AsyncImage src={fragrance.imageUrl} alt="" fallback="bottle" loading="lazy" />
-                      {:else}
-                        <NavIcon name="bottle" size={24} />
-                      {/if}
-                    </span>
-                    <span class="fragrance-identity-text">
-                      <strong class="row-name">{fragrance.name}</strong>
-                      <span class="fragrance-meta">{fragrance.brand} · {fragrance.shelf} · {positionsById.get(fragranceId)?.join(' / ')}</span>
-                    </span>
-                    <NavIcon name="chevron-right" size={18} />
-                  </button>
+                <li class="fragrance-card">
+                  <div class="fragrance-info">
+                    <h3><button type="button" class="fragrance-open" onclick={() => onOpenFragrance(fragrance)}>{fragrance.name}</button></h3>
+                    <div class="fragrance-byline">{fragrance.brand}</div>
+                  </div>
+                  <div class="fragrance-art" aria-hidden="true">
+                    {#if fragrance.imageUrl}
+                      <AsyncImage src={fragrance.imageUrl} loading="lazy" />
+                    {:else}
+                      <NavIcon name="bottle" size={46} />
+                    {/if}
+                  </div>
+                  <div class="fragrance-footer">
+                    <span>{fragrance.shelf}</span>
+                    <span>{positionsById.get(fragranceId)?.join(' / ')}</span>
+                  </div>
                 </li>
               {/if}
             {/each}
@@ -137,25 +138,25 @@
     margin-block: var(--space-lg) var(--space-xl);
   }
 
-  .note-heading h1, h2, .section-description, .row-name, .fragrance-meta {
+  .note-heading h1, h2, .section-description, .row-name {
     overflow-wrap: anywhere;
   }
 
   .note-heading p, .section-description { color: var(--color-ink); }
   .note-heading .note-categories span { background: var(--color-paper-2); color: var(--color-ink); }
 
-  .note-image, .bottle-image {
+  .note-image {
     position: relative;
     display: grid;
     place-items: center;
     overflow: hidden;
     background: var(--color-paper-2);
     color: var(--color-muted);
+    aspect-ratio: 1;
+    border-radius: var(--radius-card);
   }
 
-  .note-image { aspect-ratio: 1; border-radius: var(--radius-card); }
-  .bottle-image { width: 42px; height: 48px; border-radius: var(--radius-input); }
-  :is(.note-image, .bottle-image) :global(img) { width: 100%; height: 100%; object-fit: contain; }
+  .note-image :global(img) { width: 100%; height: 100%; object-fit: contain; }
 
   .note-relationships {
     display: grid;
@@ -178,9 +179,6 @@
     border-radius: var(--radius-card);
     background: var(--color-card);
   }
-
-  .filter-status:not(.filtered) + .relationship-list { margin-top: 0; }
-  .filter-status.filtered + .relationship-list { margin-top: var(--space-xs); }
 
   .relationship-list li + li { border-top: 1px solid var(--color-rule); }
 
@@ -206,9 +204,25 @@
   .relationship-row:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
   .row-name { font-weight: 650; }
   .pairing-count { color: var(--color-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-  .fragrance-row { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .fragrance-identity-text { display: grid; gap: var(--space-2xs); }
-  .fragrance-meta { color: var(--color-muted); font-size: var(--text-sm); }
+
+  .note-fragrance-grid {
+    list-style: none;
+    margin: 0;
+    padding-inline: 0;
+  }
+  .filter-status.filtered + .note-fragrance-grid { margin-top: var(--space-xs); }
+  .note-fragrance-grid h3 { font: 700 var(--text-md)/1.2 var(--font-display); }
+  .note-fragrance-grid .fragrance-footer {
+    flex-wrap: wrap;
+    gap: 0 var(--space-xs);
+    color: var(--color-ink-2);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
+  @media (width > 600px) {
+    .note-fragrance-grid.fragrance-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); }
+  }
 
   .clear-pairing {
     min-height: 44px;
