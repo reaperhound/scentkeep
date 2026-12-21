@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import NavIcon from '$lib/NavIcon.svelte';
   import ParfumoNoteSearch from '$lib/ParfumoNoteSearch.svelte';
-  import { backend, type Fragrance, type ParfumoNote, type ParfumoStatus, type ParfumoFragranceResult, type ParfumoFragranceDraft } from '$lib/backend';
+  import { backend, type CustomList, type Fragrance, type ParfumoNote, type ParfumoStatus, type ParfumoFragranceResult, type ParfumoFragranceDraft } from '$lib/backend';
 
   let { fragrance = $bindable(), importedNotes = $bindable(), entries, noteNames, parfumoStatus, error, saving, onSave }: {
     fragrance: Fragrance;
@@ -14,6 +14,57 @@
     saving: boolean;
     onSave: () => void;
   } = $props();
+
+  let listDialog = $state<HTMLDialogElement>();
+  let customLists = $state<CustomList[]>([]);
+  let selectedList = $state('');
+  let loadingLists = $state(false);
+  let addingToList = $state(false);
+  let listLoadError = $state('');
+  let listAddError = $state('');
+  let listSuccess = $state('');
+  const savedFragrance = $derived(entries.find(entry => entry.id === fragrance.id));
+  const availableLists = $derived(customLists.filter(list =>
+    !list.members.some(([name, brand]) => name === savedFragrance?.name && brand === savedFragrance?.brand)
+  ));
+
+  async function loadLists() {
+    loadingLists = true;
+    listLoadError = '';
+    try {
+      customLists = await backend.customLists();
+    } catch (cause) {
+      listLoadError = String(cause);
+    } finally {
+      loadingLists = false;
+    }
+  }
+
+  function openListDialog() {
+    selectedList = '';
+    listAddError = '';
+    listSuccess = '';
+    listDialog?.showModal();
+    if (!loadingLists) void loadLists();
+  }
+
+  async function addToList(event: SubmitEvent) {
+    event.preventDefault();
+    const id = fragrance.id;
+    const list = selectedList;
+    if (id === undefined || !list || loadingLists || addingToList) return;
+    addingToList = true;
+    listAddError = '';
+    try {
+      await backend.editList(list, { action: 'member', id, included: true });
+      listDialog?.close();
+      listSuccess = `Added to “${list}”.`;
+    } catch (cause) {
+      listAddError = String(cause);
+    } finally {
+      addingToList = false;
+    }
+  }
 
   let parfumoQuery = $state('');
   let parfumoResults = $state<ParfumoFragranceResult[]>([]);
@@ -131,7 +182,15 @@
 </script>
 
 <div class="page-content">
-  <div class="heading"><div><h1>{fragrance.id === undefined ? 'Add a fragrance' : 'Edit fragrance'}</h1><p>Capture the details that make each scent unforgettable.</p></div></div>
+  <div class="heading">
+    <div><h1>{fragrance.id === undefined ? 'Add a fragrance' : 'Edit fragrance'}</h1><p>Capture the details that make each scent unforgettable.</p></div>
+    {#if fragrance.id !== undefined}
+      <button type="button" class="back-button" disabled={saving} onclick={openListDialog}>
+        <NavIcon name="list" size={18} />Add to list
+      </button>
+    {/if}
+  </div>
+  {#if listSuccess}<div class="message success" role="status">{listSuccess}</div>{/if}
   <nav class="progress" aria-label="Form progress" bind:this={progress}>
     {#each steps as label, index}
       <button type="button" class:current={step === index} class:done={step > index} aria-current={step === index ? 'step' : undefined} disabled={saving || (fragrance.id === undefined && index > step)} onclick={() => showStep(index)}>
@@ -211,7 +270,50 @@
   {#if saving}<p class="save-status" role="status">Saving your fragrance…</p>{/if}
 </div>
 
+{#if fragrance.id !== undefined}
+  <dialog bind:this={listDialog} class="profile-dialog add-to-list" aria-labelledby="add-to-list-title" oncancel={event => { if (addingToList) event.preventDefault(); }}>
+    <h2 id="add-to-list-title">Add to list</h2>
+    <form onsubmit={addToList}>
+      {#if loadingLists}
+        <p role="status">Loading lists…</p>
+      {:else if listLoadError}
+        <p class="message error" role="alert">Could not load your lists. {listLoadError}</p>
+      {:else if !customLists.length}
+        <p>Create a custom list in Lists first.</p>
+      {:else if !availableLists.length}
+        <p>This fragrance is already in all your lists.</p>
+      {:else}
+        <label class="field">
+          List
+          <select class="text-input" bind:value={selectedList} required disabled={addingToList}>
+            <option value="" disabled>Choose a list</option>
+            {#each availableLists as list (list.name)}
+              <option value={list.name}>{list.name}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+      {#if listAddError}<p class="message error" role="alert">Could not add to the list. {listAddError}</p>{/if}
+      <div class="list-actions">
+        <button type="button" class="back-button" disabled={addingToList} onclick={() => listDialog?.close()}>
+          {availableLists.length && !listLoadError && !loadingLists ? 'Cancel' : 'Close'}
+        </button>
+        {#if listLoadError}
+          <button type="button" class="back-button" onclick={loadLists}>Try again</button>
+        {:else if !loadingLists && availableLists.length}
+          <button type="submit" class="primary-button" disabled={addingToList || !selectedList}>
+            {addingToList ? 'Adding…' : 'Add to list'}
+          </button>
+        {/if}
+      </div>
+    </form>
+  </dialog>
+{/if}
+
 <style>
+  .add-to-list form { display: grid; gap: var(--space-md); }
+  .add-to-list .field { margin: 0; min-width: 0; }
+  .list-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-xs); }
   /* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink · v2.0.0 */
   /* Hallmark · pre-emit critique: local import styles consume the shared journal tokens */
   .parfumo-import { margin-bottom: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); }
