@@ -210,10 +210,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .radio-dot { width: 20px; height: 20px; border: 2px solid var(--color-ink); }
 .selected .radio-dot { border: 5px solid var(--color-ink); background: var(--color-action); }
 .favourite-field { gap: var(--space-sm); min-height: 44px; }
-.favourite-field input { appearance: none; width: 26px; height: 26px; border: 2px solid var(--color-ink); border-radius: 6px; background: var(--color-card); display: grid; place-content: center; cursor: pointer; }
-.favourite-field input::before { content: ''; width: 12px; height: 7px; border-bottom: 3px solid var(--color-action-ink); border-left: 3px solid var(--color-action-ink); transform: rotate(-45deg) scale(0); }
+.favourite-field input { appearance: none; width: 26px; height: 26px; margin: 0; border: 2px solid var(--color-ink); border-radius: 6px; background: var(--color-card); cursor: pointer; }
 .favourite-field input:checked { background: var(--color-action); box-shadow: 2px 3px 0 var(--color-control-shadow); }
-.favourite-field input:checked::before { transform: rotate(-45deg) scale(1); }
+.favourite-control { position: relative; display: grid; flex: none; place-items: center; }
+.favourite-control svg { display: none; position: absolute; pointer-events: none; color: var(--color-action-ink); }
+.favourite-control input:checked + svg { display: block; }
 .rating-controls { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
 .rating-controls input[type='number'] { width: 80px; flex: none; font-variant-numeric: tabular-nums; }
 .rating-controls input[type='range'] { appearance: none; flex: 1; min-width: 0; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; accent-color: var(--color-accent); }
@@ -378,7 +379,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .empty-state .empty-icon { margin-bottom: var(--space-md); color: var(--color-accent); }
 .empty-state h3 { font: 700 clamp(1.9rem, 3.2vw, 3rem)/1.08 var(--font-display); }
 .empty-state p { line-height: 1.6; }
-.heading .note-source-tip { margin-top: var(--space-sm); font-size: var(--text-xs); line-height: 1.5; }
 .note-card { background: var(--color-card); }
 .note-entry > button, .new-note-form > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); }
 .profile-dialog .dialog-close { display: grid; place-items: center; }

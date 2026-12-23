@@ -119,20 +119,29 @@
     }
   }
 
+  function closeNoteMenu(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Element)) return;
+    const menu = event.target.closest<HTMLDetailsElement>('.note-menu[open]');
+    if (!menu) return;
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  }
+
   function thumbnail(imageUrl: string, width = 64) {
     if (!imageUrl.startsWith('https://media.parfumo.com/notes_png/')) return imageUrl;
     const url = new URL(imageUrl); url.searchParams.set('width', String(width)); url.searchParams.set('aspect_ratio', '1:1'); return url.toString();
   }
 </script>
 
-<svelte:window onclick={dismissNoteMenus} />
+<svelte:window onclick={dismissNoteMenus} onkeydown={closeNoteMenu} />
 
 <div class="page-content">
-  <div class="heading"><div><h1>Perfume notes</h1><p>See every note in your collection and give it an image.</p><p class="note-source-tip">Image tip: When adding a note image link, try Parfumo first if it has a suitable photo; its images are often clearer than Fragrantica’s.</p></div><div class="csv-actions"><button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button><button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button><input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden /></div></div>
+  <div class="heading"><div><h1>Perfume notes</h1><p>See every note in your collection and give it an image.</p></div><div class="csv-actions"><button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button><button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button><input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden /></div></div>
   {#if success}<div class="message success" role="status">{success}</div>{/if}{#if error}<div class="message error" role="alert">{error}</div>{/if}
   {#if csvReport?.kind === 'notes'}<div class="message import-result" role="status"><strong>Imported {csvReport.result.imported} {csvReport.result.imported === 1 ? 'note' : 'notes'}.</strong>{#if csvReport.result.duplicates.length}<p>Skipped {csvReport.result.duplicates.length} duplicate {csvReport.result.duplicates.length === 1 ? 'note' : 'notes'}:</p><ul>{#each csvReport.result.duplicates as duplicate}<li>{duplicate}</li>{/each}</ul>{/if}</div>{/if}
   <div class="parfumo-note-search">
-    <form class="new-note-form" onsubmit={(event) => { event.preventDefault(); onCreate(); resultsOpen = false; }}><input aria-label="Search Parfumo or enter a note name" role="combobox" aria-autocomplete="list" aria-expanded={resultsOpen && status?.connected && newNoteName.trim().length >= 2} aria-controls="parfumo-note-results" autocomplete="off" placeholder="Search Parfumo notes or add your own..." disabled={savingResult} bind:value={newNoteName} onfocus={() => { resultsOpen = true; highlightedResult = -1; }} oninput={() => { resultsOpen = true; highlightedResult = -1; }} onkeydown={onResultKeydown} /><button type="submit" disabled={!newNoteName.trim() || savingResult}><NavIcon name="add" size={18} />Add note</button></form>
+    <form class="new-note-form" onsubmit={(event) => { event.preventDefault(); onCreate(); resultsOpen = false; }}><input aria-label={status?.connected ? "Search Parfumo or enter a note name" : "Note name"} role="combobox" aria-autocomplete="list" aria-expanded={resultsOpen && status?.connected && newNoteName.trim().length >= 2} aria-controls="parfumo-note-results" autocomplete="off" placeholder={status?.connected ? "Search Parfumo or enter a note name" : "Enter a note name"} disabled={savingResult} bind:value={newNoteName} onfocus={() => { resultsOpen = true; highlightedResult = -1; }} oninput={() => { resultsOpen = true; highlightedResult = -1; }} onkeydown={onResultKeydown} /><button type="submit" disabled={!newNoteName.trim() || savingResult}><NavIcon name="add" size={18} />Add note</button></form>
     {#if savingResult}<p class="parfumo-save-status" role="status"><span class="save-spinner" aria-hidden="true"></span>Saving note…</p>{/if}
     {#if status?.connected && newNoteName.trim().length >= 2 && resultsOpen}<div id="parfumo-note-results" class="parfumo-note-results" role="listbox" aria-label="Parfumo note results"><div class="suggestions-heading">Parfumo notes</div>{#if searching}<p>Searching Parfumo…</p>{:else if searchError}<p class="parfumo-result-error">{searchError}</p>{:else if results.length === 0}<p>No matching Parfumo notes.</p>{:else}{#each results as note, index}<button type="button" role="option" aria-selected={highlightedResult === index} class:highlighted={highlightedResult === index} tabindex="-1" disabled={savingResult} onclick={() => onSelectResult(note)}>{#if note.imageUrl}<img src={thumbnail(note.imageUrl)} alt="" loading="lazy" decoding="async" />{:else}<span class="parfumo-result-placeholder"><NavIcon name="notes" size={18} /></span>{/if}<span>{note.name}<small>Save Parfumo note</small></span></button>{/each}{/if}</div>{/if}
   </div>
@@ -171,10 +180,10 @@
         {@const imageFieldId = `${categorySuggestionsId}-image-${encodeURIComponent(note)}`}
         <article class="note-card">
           <details class="note-menu">
-            <summary aria-label={`Actions for ${note}`}><span aria-hidden="true">···</span></summary>
+            <summary aria-label={`Actions for ${note}`}><NavIcon name="more" size={18} /></summary>
             <div class="note-menu-panel">
               <div class="note-actions">
-                {#if info?.parfumoUrl}<a class="source-action" href={info.parfumoUrl} target="_blank" rel="noreferrer">View on Parfumo ↗</a>{/if}
+                {#if info?.parfumoUrl}<a class="source-action" href={info.parfumoUrl} target="_blank" rel="noreferrer">View on Parfumo <NavIcon name="external" size={14} /></a>{/if}
                 <button type="button" aria-expanded={editingNote === note} onclick={() => { editingCategories = ''; editingNote = editingNote === note ? '' : note; editedNoteName = note; }}>Rename</button>
                 <button type="button" aria-expanded={editingCategories === note} onclick={() => { if (editingCategories === note) editingCategories = ''; else { editingNote = ''; void editCategories(note, info?.categories ?? []); } }}>Edit categories</button>
                 <button type="button" onclick={() => document.getElementById(imageFieldId)?.focus()}>Image link</button>
@@ -190,11 +199,11 @@
                   <div><button type="submit">Save categories</button><button type="button" onclick={() => editingCategories = ''}>Cancel</button></div>
                 </form>
               {/if}
-              <form class="image-link-form" aria-busy={savingImage === note} onsubmit={(event) => { event.preventDefault(); onSetImage(note); }}><label for={imageFieldId}>Image link</label><div class="image-link-field"><input id={imageFieldId} type="url" placeholder={info?.imageUrl || 'https://example.com/note.jpg'} value={imageDraft} disabled={savingImage === note} oninput={(event) => imageDrafts[note] = event.currentTarget.value} /><button type="submit" aria-label="Save image link" title="Save image link" disabled={!!savingImage || !imageDraft.trim()}><NavIcon name="check" size={17} /></button><button type="button" aria-label={imageDraft ? 'Clear image link draft' : 'Remove image link'} title={imageDraft ? 'Clear image link draft' : 'Remove image link'} disabled={!!savingImage || (!imageDraft && !info?.imageUrl)} onclick={() => { if (imageDraft) imageDrafts[note] = ''; else onRemoveImage(note); }}><NavIcon name="close" size={17} /></button></div></form>
+              <form class="image-link-form" aria-busy={savingImage === note} onsubmit={(event) => { event.preventDefault(); onSetImage(note); }}><label for={imageFieldId}>Image link</label><div class="image-link-field"><input id={imageFieldId} type="url" placeholder={info?.imageUrl || 'https://example.com/note.jpg'} value={imageDraft} disabled={savingImage === note} oninput={(event) => imageDrafts[note] = event.currentTarget.value} /><button type="submit" aria-label="Save image link" title="Save image link" disabled={!!savingImage || !imageDraft.trim()}><NavIcon name="check" size={17} /></button><button type="button" aria-label={imageDraft ? 'Clear image link draft' : 'Remove image link'} title={imageDraft ? 'Clear image link draft' : 'Remove image link'} disabled={!!savingImage || (!imageDraft && !info?.imageUrl)} onclick={() => { if (imageDraft) imageDrafts[note] = ''; else onRemoveImage(note); }}><NavIcon name="close" size={17} /></button></div><p class="image-link-tip">Image tip: When adding a note image link, try Parfumo first if it has a suitable photo; its images are often clearer than Fragrantica’s.</p></form>
               <button type="button" class="delete-action" onclick={() => onDelete(note)}>Delete note</button>
             </div>
           </details>
-          <div class="note-portrait">
+          <div class="note-portrait" class:missing-portrait={!info?.imageUrl}>
             {#if info?.imageUrl}
               <AsyncImage src={thumbnail(info.imageUrl, 320)} alt="" fallback="notes" loading="lazy" />
             {:else}
@@ -218,50 +227,32 @@
 
 <style>
   .note-toolbar-actions { flex-wrap: wrap; }
+  .note-toolbar-actions > span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+  .new-note-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: var(--space-xs); }
+  .new-note-form > button { padding-inline: var(--space-sm); }
+  .note-source-tip { margin-bottom: var(--space-md); }
   .note-metadata-progress { display: grid; gap: var(--space-xs); margin-bottom: var(--space-md); }
   .note-metadata-progress p { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
   .note-metadata-progress progress { width: 100%; height: var(--space-xs); accent-color: var(--color-accent); }
 
   .notes-grid {
     --portrait-size: clamp(140px, 12vw, 158px);
-    --note-cyan: color-mix(in oklab, var(--color-accord-5) 53%, var(--color-card));
-    --note-lavender: color-mix(in oklab, var(--color-accord-4) 75%, var(--color-card));
-    --note-pink: color-mix(in oklab, var(--color-accord-6) 57%, var(--color-card));
-    --note-peach: color-mix(in oklab, var(--color-accord-3) 53%, var(--color-card));
-    --note-control: color-mix(in oklab, var(--color-card) 84%, transparent);
+    --note-control: var(--glass-surface);
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
     align-items: start;
-    gap: var(--space-lg);
+    gap: var(--space-md);
   }
 
   .notes-grid .note-card {
     position: relative;
     z-index: 0;
-    margin-top: calc(var(--portrait-size) / 2);
-    padding: 0 clamp(12px, 1.2vw, 20px) var(--space-lg);
-    border: 1px solid var(--glass-rim);
-    border-radius: clamp(36px, 4.5vw, 58px);
-    background: transparent;
-    box-shadow: var(--glass-polish), 0 14px 34px color-mix(in oklab, var(--color-shadow) 16%, transparent);
-    min-height: 230px;
-  }
-
-  .notes-grid .note-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-      linear-gradient(163deg, color-mix(in oklab, var(--glass-highlight) 40%, transparent), transparent 70%),
-      color-mix(in oklab, var(--color-card) 9%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(1.12);
-    backdrop-filter: blur(20px) saturate(1.12);
+    margin-top: var(--space-lg);
+    padding: 0 var(--space-sm) var(--space-sm);
   }
 
   .note-menu { position: absolute; z-index: 3; top: 14px; right: 14px; }
-  .note-menu > summary { display: grid; place-items: center; width: 42px; height: 36px; border: 1px solid color-mix(in oklab, var(--glass-rim) 82%, white); border-radius: 999px; background: color-mix(in oklab, var(--color-card) 24%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, white 50%, transparent), 0 4px 12px color-mix(in oklab, var(--color-shadow) 12%, transparent); backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35); color: var(--color-ink-2); cursor: pointer; list-style: none; font-size: 1.15rem; font-weight: 800; }
+  .note-menu > summary { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--glass-line); border-radius: var(--radius-pill); background: var(--note-control); box-shadow: var(--glass-button-shadow); color: var(--color-ink-2); cursor: pointer; list-style: none; }
+  .note-menu > summary:hover, .note-menu[open] > summary { background: var(--glass-selection); }
   .note-menu > summary::-webkit-details-marker { display: none; }
   .note-menu-panel {
     position: absolute;
@@ -269,22 +260,20 @@
     right: 0;
     display: grid;
     gap: 7px;
-    width: min(260px, calc(100vw - 48px));
+    width: min(232px, calc(100vw - 48px));
     padding: 11px;
-    border: 1px solid color-mix(in oklab, var(--glass-rim) 78%, white);
-    border-radius: 23px;
-    background:
-      linear-gradient(145deg, color-mix(in oklab, var(--glass-highlight) 35%, transparent), transparent 48%),
-      color-mix(in oklab, var(--color-card) 74%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in oklab, white 48%, transparent), 0 18px 42px color-mix(in oklab, var(--color-shadow) 24%, transparent);
-    -webkit-backdrop-filter: blur(44px) saturate(1.1);
-    backdrop-filter: blur(44px) saturate(1.1);
+    border: 1px solid var(--glass-line);
+    border-radius: var(--radius-menu);
+    background: var(--glass-sheen), var(--color-card);
+    box-shadow: var(--glass-float);
     text-align: left;
   }
   .note-menu-panel .note-actions { display: grid; gap: 4px; margin: 0; }
   .note-menu-panel .note-actions :is(button, a), .note-menu-panel > .delete-action { display: block; width: 100%; padding: 9px 11px; border: 1px solid color-mix(in oklab, var(--glass-rim) 40%, transparent); border-radius: 13px; background: color-mix(in oklab, var(--color-card) 28%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, white 24%, transparent); color: var(--color-ink); text-align: left; text-decoration: none; font-size: var(--text-sm); font-weight: 650; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .note-menu-panel .note-actions :is(button, a):hover, .note-menu-panel > .delete-action:hover { border-color: var(--glass-rim); }
   .note-menu-panel .delete-action { color: var(--color-error) !important; }
+  .note-menu-panel .note-actions a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+  .image-link-tip { color: var(--color-muted); font-size: var(--text-xs); }
 
   .note-card:has(.note-suggestions), .note-card:has(.note-menu[open]) { z-index: 4; }
 
@@ -295,13 +284,24 @@
     width: var(--portrait-size);
     max-width: 100%;
     height: var(--portrait-size);
-    margin: calc(var(--portrait-size) / -2) auto 0;
+    margin: calc(-1 * var(--space-lg)) auto 0;
     overflow: visible;
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
     color: var(--color-muted);
+  }
+
+  .missing-portrait { min-height: 70px; height: calc(var(--portrait-size) - var(--space-lg)); margin-top: 0; }
+  .missing-portrait :global(svg) {
+    width: 48px;
+    height: 48px;
+    padding: var(--space-sm);
+    border-radius: var(--radius-input);
+    background: var(--glass-stage);
+    color: var(--color-accent);
+    box-shadow: var(--glass-polish);
   }
 
   .note-portrait :global(img) {
@@ -432,6 +432,7 @@
   .image-link-field button:disabled { opacity: .45; }
 
   @media (pointer: coarse) {
+    .note-menu > summary { width: 44px; height: 44px; }
     .image-link-field button { flex-basis: 44px; height: 44px; }
   }
 

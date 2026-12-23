@@ -68,6 +68,7 @@
   const inNotes = $derived(view === 'notes' || view === 'note-detail' || (view === 'detail' && detailOrigin === 'note-detail'));
   const detailOriginLabel = $derived(detailOrigin === 'lists' ? selectedList || 'Custom lists' : detailOrigin === 'dashboard' ? 'Dashboard' : detailOrigin === 'note-detail' ? selectedNote : brandsMode ? 'Brands' : activeShelf);
   const detailBackLabel = $derived(`Back to ${detailOrigin === 'note-detail' ? selectedNote : detailOriginLabel.toLowerCase()}`);
+  const editorParentLabel = $derived(brandsMode ? 'Brands' : fragrance.shelf);
   let collectionFilter = $state<Fragrance['shelf'] | null>(null);
   // Capture the outgoing list before Svelte replaces its DOM, then restore
   // after the destination (including its pagination) has rendered.
@@ -751,6 +752,10 @@
     accordRequestVersion += 1; fragranceAccordsLoading = false; void closeNavigation();
   }
   function showDashboard() { view = 'dashboard'; brandsMode = false; error = ''; success = ''; void closeNavigation(); }
+  function backFromEditor() {
+    if (brandsMode) view = 'library';
+    else showShelf(fragrance.shelf);
+  }
   function backFromDetail() {
     if (detailOrigin === 'dashboard') showDashboard();
     else if (detailOrigin === 'lists') view = 'lists';
@@ -993,8 +998,38 @@
     <header class="topbar">
       <div class="topbar-inner">
         <button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-controls="main-navigation" aria-expanded={mobileSidebarOpen} bind:this={mobileMenuButton} onclick={openNavigation}><NavIcon name="menu" /></button>
-        {#if view !== 'library' && view !== 'dashboard'}<button class="top-back" type="button" aria-label={view === 'detail' ? detailBackLabel : view === 'note-detail' ? "Back to perfume notes" : view === 'lists' && selectedList ? "Back to custom lists" : "Back to dashboard"} onclick={() => view === 'detail' ? backFromDetail() : view === 'note-detail' ? backToNotes() : view === 'lists' && selectedList ? selectedList = '' : showDashboard()}><NavIcon name="back" /></button>{/if}
-        <nav class="breadcrumb" aria-label="Breadcrumb">{#if view === 'dashboard'}<span aria-current="page">Dashboard</span>{:else if view === 'library'}<span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>{:else if view === 'form' || view === 'detail'}{@const shelf = view === 'detail' ? activeShelf : fragrance.shelf}<button onclick={() => view === 'detail' ? backFromDetail() : brandsMode ? view = 'library' : showShelf(shelf)}>{view === 'detail' ? detailOriginLabel : brandsMode ? 'Brands' : shelf}</button><span>/</span><span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>{:else if view === 'note-detail'}<button onclick={backToNotes}>Perfume notes</button><span>/</span><span aria-current="page">{selectedNote}</span>{:else if view === 'lists'}{#if selectedList}<button onclick={() => selectedList = ''}>Custom lists</button><span>/</span><span aria-current="page">{selectedList}</span>{:else}<span aria-current="page">Custom lists</span>{/if}{:else if view === 'references'}<span aria-current="page">References</span>{:else}<button onclick={() => showShelf('Collection')}>Collection</button><span>/</span><span aria-current="page">{view === 'settings' ? 'Settings' : 'Perfume notes'}</span>{/if}</nav>
+        {#if view !== 'library' && view !== 'dashboard'}
+          {@const back = view === 'detail' ? { label: detailBackLabel, action: backFromDetail }
+            : view === 'note-detail' ? { label: 'Back to perfume notes', action: backToNotes }
+            : view === 'form' ? { label: `Back to ${editorParentLabel.toLowerCase()}`, action: backFromEditor }
+            : view === 'lists' && selectedList ? { label: 'Back to custom lists', action: () => selectedList = '' }
+            : { label: 'Back to dashboard', action: showDashboard }}
+          <button class="top-back" type="button" aria-label={back.label} onclick={back.action}><NavIcon name="back" /></button>
+        {/if}
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          {#if view === 'dashboard'}
+            <span aria-current="page">Dashboard</span>
+          {:else if view === 'library'}
+            <span aria-current="page">{brandsMode ? 'Brands' : activeShelf}</span>
+          {:else if view === 'form' || view === 'detail'}
+            {@const parent = view === 'detail' ? detailOriginLabel : editorParentLabel}
+            <button type="button" title={parent} onclick={view === 'detail' ? backFromDetail : backFromEditor}>{parent}</button>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>
+          {:else if view === 'note-detail'}
+            <button type="button" onclick={backToNotes}>Perfume notes</button>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">{selectedNote}</span>
+          {:else if view === 'lists'}
+            {#if selectedList}
+              <button type="button" onclick={() => selectedList = ''}>Custom lists</button>
+              <span aria-hidden="true">/</span>
+            {/if}
+            <span aria-current="page">{selectedList || 'Custom lists'}</span>
+          {:else}
+            <span aria-current="page">{view === 'references' ? 'References' : view === 'settings' ? 'Settings' : 'Perfume notes'}</span>
+          {/if}
+        </nav>
         <div class="top-actions">
           <button class="update-check" aria-label={checkingUpdate ? 'Checking for updates' : 'Check for updates'} title={checkingUpdate ? 'Checking for updates' : 'Check for updates'} onclick={() => checkForUpdates()} disabled={!updateSupportReady || checkingUpdate || installingUpdate}><NavIcon name="refresh" size={18} />{checkingUpdate ? 'Checking…' : 'Check for updates'}</button>
           <span class="local-badge" title="Saved locally"><span class="local-text">Saved locally</span></span>

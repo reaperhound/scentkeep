@@ -1,7 +1,8 @@
 /* Bottles sit in front of the glass and extend above its rim. */
 .fragrance-grid:not(.list-layout) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 226px), 1fr));
-  --bottle-rise: 44px;
+  --bottle-rise: 28px;
+  --bottle-stage: 126px;
   gap: calc(var(--bottle-rise) + var(--space-md)) var(--space-md);
   padding-block-start: var(--bottle-rise);
 }
@@ -17,15 +18,15 @@
   --card-edge: var(--glass-line);
   --card-meta: var(--color-ink-2);
   isolation: isolate;
-  grid-template-rows: 126px 1fr auto;
+  grid-template-rows: var(--bottle-stage) 1fr auto;
   min-height: 286px;
-  padding: 0 clamp(12px, 2vw, 24px) 30px;
+  padding: 0 clamp(12px, 1.5vw, 20px) var(--space-md);
   border-color: var(--card-edge);
   /* A translucent fill avoids WebKit compositing halos around the card content. */
   background:
     radial-gradient(ellipse at 10% 0%, light-dark(#ffffff65, #ffffff2e), transparent 55%),
     radial-gradient(ellipse at 100% 105%, light-dark(#ffffff40, #e9deff24), transparent 60%),
-    color-mix(in oklab, var(--color-card) 14%, transparent);
+    color-mix(in oklab, var(--color-card) 68%, transparent);
   box-shadow:
     inset 0 1px 2px var(--glass-rim),
     inset 0 -2px 5px var(--glass-shade),
@@ -55,13 +56,25 @@
   aspect-ratio: auto;
   align-self: start;
   width: 100%;
-  height: calc(126px + var(--bottle-rise));
+  height: calc(var(--bottle-stage) + var(--bottle-rise));
   margin: calc(-1 * var(--bottle-rise)) 0 0;
   overflow: visible;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
+
+.fragrance-grid:not(.list-layout) .fragrance-art.missing-art {
+  align-self: center;
+  justify-self: center;
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  border-radius: var(--radius-input);
+  background: var(--glass-stage);
+  box-shadow: var(--glass-polish);
+}
+.fragrance-grid:not(.list-layout) .fragrance-art.missing-art > svg { width: 32px; }
 
 .fragrance-grid .fragrance-art img, .notes-grid .note-art img {
   position: absolute;
@@ -97,7 +110,7 @@
 
 .fragrance-grid:not(.list-layout) .fragrance-info {
   grid-row: 2;
-  align-self: end;
+  align-self: start;
   text-align: center;
 }
 
@@ -148,7 +161,7 @@
   padding: 5px 12px;
   border: 1px solid var(--card-edge);
   border-radius: var(--radius-pill);
-  background: light-dark(#f6faff56, #d5e5ff24);
+  background: var(--glass-hover);
   color: var(--card-meta);
   font-size: var(--text-xs);
   line-height: 1.25;
@@ -165,13 +178,13 @@
   width: 32px;
   height: 32px;
   border-color: var(--card-edge);
-  background: light-dark(#f6fbff65, #e0eaff29);
+  background: var(--glass-control-fill);
   box-shadow: none;
   color: var(--card-meta);
 }
 
 .fragrance-grid:not(.list-layout) .card-menu:is(:hover, [aria-expanded='true']) {
-  background: light-dark(#f6fbffe0, #4d5874);
+  background: var(--glass-selection);
   color: inherit;
 }
 .fragrance-grid .card-dropdown { top: calc(100% + 4px); }
@@ -236,16 +249,17 @@
 
 @media (max-width: 600px) {
   .fragrance-grid:not(.list-layout) {
-    --bottle-rise: 18px;
+    --bottle-rise: 14px;
+    --bottle-stage: 80px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: calc(var(--bottle-rise) + 10px) 10px;
   }
   .fragrance-grid:not(.list-layout) .fragrance-card {
-    grid-template-rows: 80px 1fr auto;
     min-height: 192px;
     padding: 0 8px 12px;
   }
-  .fragrance-grid:not(.list-layout) .fragrance-art { height: calc(80px + var(--bottle-rise)); }
+  .fragrance-grid:not(.list-layout) .fragrance-art.missing-art { width: 42px; height: 42px; }
+  .fragrance-grid:not(.list-layout) .fragrance-art.missing-art > svg { width: 24px; }
   .fragrance-grid:not(.list-layout) .fragrance-info h2 { font-size: 1rem; overflow-wrap: anywhere; }
   .fragrance-grid:not(.list-layout) .concentration-label { padding: 3px 6px; overflow-wrap: anywhere; }
   .fragrance-grid:not(.list-layout) .fragrance-card:nth-child(odd) .card-dropdown { right: auto; left: -60px; }

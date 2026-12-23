@@ -1,10 +1,9 @@
 .fragrance-detail {
-  --sheet-rim: light-dark(#fff9, #ffffff39);
-  --sheet-frost: light-dark(#fff3, #17112650);
-  --sheet-tile: light-dark(#ffffff59, #ffffff12);
+  --sheet-rim: var(--glass-line);
+  --sheet-tile: var(--glass-selection);
   --sheet-shadow: light-dark(#78385229, #0e081943);
   container-type: inline-size;
-  padding-top: clamp(12px, 2vw, 26px);
+  padding-top: clamp(22px, 2.4vw, 36px);
 }
 
 .fragrance-sheet {
@@ -29,7 +28,7 @@
   padding: var(--space-xs) var(--space-md);
   border: 1px solid var(--sheet-rim);
   border-radius: var(--radius-pill);
-  background: var(--sheet-tile);
+  background: var(--glass-control-fill);
   box-shadow: var(--glass-button-shadow);
   color: var(--color-ink);
   font-size: var(--text-sm);
@@ -46,10 +45,8 @@
   min-width: 0;
   border: 1px solid var(--sheet-rim);
   border-radius: var(--radius-card);
-  background:
-    radial-gradient(ellipse at 0 0, var(--sheet-tile), transparent 44%),
-    linear-gradient(156deg, var(--sheet-frost), transparent 46%, var(--sheet-frost));
-  box-shadow: inset 0 0 0 3px var(--sheet-frost), var(--glass-polish), 0 9px 15px -12px var(--sheet-shadow);
+  background: var(--glass-panel);
+  box-shadow: var(--glass-lift);
 }
 .fragrance-identity {
   display: flex;
@@ -75,7 +72,7 @@
   filter: drop-shadow(0 9px 10px var(--sheet-shadow));
 }
 .fragrance-identity h1 {
-  font: 760 clamp(1.8rem, 4.2cqi, 3.2rem)/1.02 var(--font-display);
+  font: 760 clamp(1.8rem, 3.6cqi, 2.75rem)/1.1 var(--font-display);
   letter-spacing: -.035em;
   text-wrap: balance;
 }

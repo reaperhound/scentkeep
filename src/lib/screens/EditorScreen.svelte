@@ -206,7 +206,7 @@
       <p>Search by fragrance or brand, or paste a fragrance link.{#if parfumoStatus?.connected === false} Connect Parfumo in Settings first.{/if}</p>
       <form onsubmit={(event) => { event.preventDefault(); searchParfumo(); }}>
         <input class="text-input" aria-label="Parfumo fragrance search or link" placeholder="e.g. Dior Sauvage" bind:value={parfumoQuery} disabled={parfumoBusy} />
-        <button type="submit" class="primary-button" disabled={parfumoBusy || parfumoQuery.trim().length < 2}>{parfumoBusy ? 'Loading…' : 'Search Parfumo'}</button>
+        <button type="submit" class="back-button" disabled={parfumoBusy || parfumoQuery.trim().length < 2}><NavIcon name="search" size={18} />{parfumoBusy ? 'Loading…' : 'Search Parfumo'}</button>
       </form>
       {#if parfumoBusy}<p role="status">Reading the fragrance and note details from Parfumo…</p>{/if}
       {#if parfumoError}<p class="message error" role="alert">{parfumoError}</p>{/if}
@@ -263,7 +263,10 @@
       {/each}</div>
       <div class="detail-rating"><strong>Overall rating: {overallRating()?.toFixed(1) ?? 'Not rated yet'}</strong></div>
       <div class="form-grid details"><label class="field"><span class="field-label-row"><span class="field-label-text">Bottles owned</span></span><input type="number" min="0" step="1" bind:value={fragrance.bottlesOwned} /></label><label class="field"><span class="field-label-row"><span class="field-label-text">Bottles finished</span></span><input type="number" min="0" step="1" bind:value={fragrance.bottlesFinished} /></label><label class="field"><span class="field-label-row"><span class="field-label-text">Price bought</span><span class="field-hint">Optional</span></span><input type="number" min="0" step="0.01" bind:value={fragrance.priceBought} /></label>{#if fragrance.shelf === 'Wishlist'}<label class="field"><span class="field-label-row"><span class="field-label-text">Current price</span><span class="field-hint">Optional</span></span><input type="number" min="0" step="0.01" bind:value={fragrance.currentPrice} /></label>{/if}</div>
-      <label class="favourite-field"><input type="checkbox" bind:checked={fragrance.favourite} /> Favourite</label><label class="field"><span class="field-label-row"><span class="field-label-text">Image URL</span><span class="field-hint">Optional</span></span><input type="url" placeholder="https://example.com/fragrance.jpg" bind:value={fragrance.imageUrl} /><small>A link to the bottle image. Leave blank to use a placeholder.</small></label><div class="summary"><div><strong>Ready for your collection</strong><p>{fragrance.name || 'Your fragrance'} by {fragrance.brand || 'your chosen house'}, {fragrance.year}, {fragrance.audience}</p></div></div>
+      <label class="favourite-field">
+        <span class="favourite-control"><input type="checkbox" bind:checked={fragrance.favourite} /><NavIcon name="check" size={16} /></span>
+        Favourite
+      </label><label class="field"><span class="field-label-row"><span class="field-label-text">Image URL</span><span class="field-hint">Optional</span></span><input type="url" placeholder="https://example.com/fragrance.jpg" bind:value={fragrance.imageUrl} /><small>A link to the bottle image. Leave blank to use a placeholder.</small></label><div class="summary"><div><strong>Ready for your collection</strong><p>{fragrance.name || 'Your fragrance'} by {fragrance.brand || 'your chosen house'}, {fragrance.year}, {fragrance.audience}</p></div></div>
     {/if}
   </div>
   <div class="form-footer"><span>Fields marked <b>*</b> are required</span><div>{#if step > 0}<button class="back-button" disabled={saving} onclick={() => showStep(step - 1)}>Back</button>{/if}{#if step < 2}<button class="primary-button" onclick={next}>Continue</button>{:else}<button class="primary-button" disabled={saving} onclick={onSave}>{#if saving}<span class="save-spinner" aria-hidden="true"></span>Saving…{:else}{fragrance.id === undefined ? 'Save fragrance' : 'Save changes'}{/if}</button>{/if}</div></div>
@@ -316,13 +319,13 @@
   .list-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-xs); }
   /* Hallmark · shape: app screen · genre: playful · theme: Sakuga ink · v2.0.0 */
   /* Hallmark · pre-emit critique: local import styles consume the shared journal tokens */
-  .parfumo-import { margin-bottom: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); }
+  .parfumo-import { margin-bottom: var(--space-md); padding: clamp(16px, 2.4vw, 24px); }
   .parfumo-import h2, .parfumo-import h3 { margin: 0 0 var(--space-xs); text-wrap: balance; }
   .parfumo-import p { line-height: 1.6; }
   .parfumo-import > p { margin-bottom: var(--space-md); color: var(--color-muted); font-size: var(--text-sm); }
   .parfumo-import h2 { font-size: var(--text-xl); line-height: 1.3; }
-  .parfumo-import form { display: flex; gap: var(--space-sm); }
-  .parfumo-import input { flex: 1; }
+  .parfumo-import form { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+  .parfumo-import input { flex: 1 1 220px; min-width: 0; }
   .parfumo-results { list-style: none; padding: 0; max-height: 360px; overflow: auto; }
   .parfumo-results button { display: flex; align-items: center; gap: var(--space-md); width: 100%; text-align: left; padding: var(--space-sm); border: 0; border-bottom: 1px solid var(--color-rule); background: transparent; cursor: pointer; }
   .parfumo-results button:hover { background: var(--color-paper-3); }
@@ -331,5 +334,5 @@
   .parfumo-results button > span:first-of-type { flex: 1; }
   .parfumo-draft { display: flex; gap: var(--space-lg); margin-top: var(--space-lg); }
   .parfumo-bottle { width: 120px; height: 180px; object-fit: contain; }
-  @media (max-width: 600px) { .parfumo-import form, .parfumo-draft { flex-direction: column; } }
+  @media (max-width: 600px) { .parfumo-draft { flex-direction: column; } }
 </style>

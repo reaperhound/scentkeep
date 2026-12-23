@@ -4,6 +4,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import AsyncImage from '$lib/AsyncImage.svelte';
   import NavIcon from '$lib/NavIcon.svelte';
+  import SelectMenu from '$lib/SelectMenu.svelte';
   import ReferenceTagsInput from './ReferenceTagsInput.svelte';
   import { makeThumbnail, parseTags, references, webUrl, type Reference } from '$lib/references';
 
@@ -189,7 +190,7 @@
     <button type="button" class="back-button" onclick={load}>Try again</button>
   {:else if entries.length === 0}
     <div class="empty-state">
-      <div><NavIcon name="link" size={42} /></div>
+      <div class="empty-icon"><NavIcon name="link" size={42} /></div>
       <h2>No references yet</h2>
       <p>Save your first source and add a note to remember what you buy there.</p>
     </div>
@@ -200,22 +201,20 @@
         <input type="search" aria-label="Search references" placeholder="Search references…" bind:value={search} />
       </label>
       {#if availableTags.length}
-        <label class="tag-filter">
+        <div class="tag-filter">
           <NavIcon name="tag" size={16} />
-          <select class="text-input" aria-label="Filter by tag" bind:value={selectedTag}>
-            <option value="">All tags</option>
-            {#each availableTags as tag (normalize(tag))}
-              <option value={normalize(tag)}>{tag}</option>
-            {/each}
-          </select>
-        </label>
+          <SelectMenu label="Filter by tag" bind:value={selectedTag} options={[
+            { value: '', label: 'All tags' },
+            ...availableTags.map((tag) => ({ value: normalize(tag), label: tag }))
+          ]} />
+        </div>
       {/if}
       <span class="result-count" role="status">{visible.length} {visible.length === 1 ? 'reference' : 'references'}</span>
     </div>
 
     {#if visible.length === 0}
       <div class="empty-state">
-        <div><NavIcon name="search" size={36} /></div>
+        <div class="empty-icon"><NavIcon name="search" size={36} /></div>
         <h2>No matching references</h2>
         <p>Try a different search or clear your filters.</p>
         <button type="button" class="back-button" onclick={clearFilters}>Clear filters</button>
@@ -316,7 +315,7 @@
   .reference-toolbar { flex-wrap: wrap; justify-content: flex-start; }
   .reference-toolbar .search-box { flex: 1 1 15rem; max-width: 28rem; }
   .tag-filter { display: flex; align-items: center; gap: var(--space-xs); max-width: 100%; }
-  .tag-filter select { min-width: 0; width: auto; min-height: 44px; color: var(--color-ink); }
+  .tag-filter :global(svg) { flex: none; }
   .result-count { margin-inline-start: auto; }
   .reference-list { list-style: none; margin: 0; padding: 0 var(--space-lg); }
   .reference-row {
@@ -337,7 +336,7 @@
     overflow: hidden;
     border-radius: var(--radius-input);
     color: var(--color-accent);
-    background: var(--color-paper-2);
+    background: var(--glass-stage);
   }
   .reference-thumbnail :global(img) { position: absolute; width: 100%; height: 100%; object-fit: cover; }
   .reference-info { overflow-wrap: anywhere; }

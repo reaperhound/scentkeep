@@ -1,13 +1,18 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T14:57:41.789935+00:00",
+  "generatedAt": "2026-12-23T07:34:27.384824+00:00",
   "title": "Design System: Scentkeep",
   "extensions": {
     "shadows": [
       {
-        "name": "control",
-        "value": "3px 4px 0 var(--color-control-shadow)",
-        "purpose": "Tactile primary controls and selected palette buttons."
+        "name": "glass-lift",
+        "value": "var(--glass-polish), 0 18px 42px -25px var(--glass-depth)",
+        "purpose": "Content panels and journal cards."
+      },
+      {
+        "name": "glass-button-shadow",
+        "value": "var(--glass-polish), 0 4px 8px -4px var(--glass-depth)",
+        "purpose": "Shared glass buttons."
       }
     ],
     "motion": [
@@ -34,7 +39,7 @@
       "kind": "button",
       "description": "Primary button in the default light palette.",
       "html": "<button class=\"ds-primary\">Save fragrance</button>",
-      "css": ".ds-primary { min-height:44px; padding:0 16px; border:2px solid #1d1a4a; border-radius:12px; background:#f8a7c9; color:#1d1a4a; font:700 14px system-ui; box-shadow:3px 4px 0 #b8b3ff; } .ds-primary:hover { background:#f7bdd5; } .ds-primary:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-primary:active { transform:translateY(1px); } .ds-primary:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }",
+      "css": ".ds-primary { min-height:44px; padding:0 18px; border:1px solid #c17eaa; border-radius:999px; background:#f8a7c9 linear-gradient(155deg, #ffffff55, transparent 52%, #09002421); color:#1d1a4a; box-sizing:border-box; font:700 14px var(--font-body, system-ui); box-shadow:var(--glass-button-shadow, 0 4px 8px -4px #31234f30); } .ds-primary:hover { background-color:#f7bdd5; } .ds-primary:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-primary:active { transform:translateY(1px); } .ds-primary:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }",
       "refersTo": "button-primary"
     },
     {
@@ -42,7 +47,7 @@
       "kind": "button",
       "description": "Secondary button in the default light palette.",
       "html": "<button class=\"ds-secondary\">Cancel</button>",
-      "css": ".ds-secondary { min-height:44px; padding:0 16px; border:1px solid #d8d3e9; border-radius:999px; background:#fdfcfe; color:#1d1a4a; font:650 14px system-ui; } .ds-secondary:hover { background:#f0eef9; } .ds-secondary:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-secondary:active { transform:translateY(1px); } .ds-secondary:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }",
+      "css": ".ds-secondary { min-height:44px; padding:0 16px; border:1px solid #d8d3e9; border-radius:999px; background:#fdfcfe; color:#1d1a4a; box-sizing:border-box; font:650 14px var(--font-body, system-ui); } .ds-secondary:hover { background:#f0eef9; } .ds-secondary:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-secondary:active { transform:translateY(1px); } .ds-secondary:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }",
       "refersTo": "button-secondary"
     },
     {
@@ -50,14 +55,14 @@
       "kind": "input",
       "description": "Text input in the default light palette.",
       "html": "<input class=\"ds-input\" aria-label=\"Fragrance name\" placeholder=\"Fragrance name\">",
-      "css": ".ds-input { box-sizing:border-box; width:100%; min-height:44px; padding:8px 12px; border:2px solid #837b9c; border-radius:12px; background:#fdfcfe; color:#1d1a4a; font:16px system-ui; } .ds-input:hover { background:#f0eef9; } .ds-input:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-input:active { transform:translateY(1px); } .ds-input:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }"
+      "css": ".ds-input { box-sizing:border-box; width:100%; min-height:44px; padding:8px 12px; border:1px solid #837b9c; border-radius:14px; background:#fdfcfe; color:#1d1a4a; font:16px system-ui; } .ds-input:hover { background:#f0eef9; } .ds-input:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-input:active { transform:translateY(1px); } .ds-input:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }"
     },
     {
       "name": "Navigation",
       "kind": "nav",
       "description": "Navigation in the default light palette.",
       "html": "<button class=\"ds-nav\" aria-current=\"page\">Collection <span>12</span></button>",
-      "css": ".ds-nav { display:flex; gap:12px; align-items:center; min-height:44px; padding:0 12px; border:1px solid #d8d3e9; border-radius:12px; background:#fdfcfe; color:#6453b5; font:600 14px system-ui; } .ds-nav span { border-radius:999px; padding:0 8px; background:#e5e1f5; } .ds-nav:hover { background:#f0eef9; } .ds-nav:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-nav:active { transform:translateY(1px); } .ds-nav:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }"
+      "css": ".ds-nav { display:flex; gap:12px; align-items:center; min-height:44px; padding:0 12px; border:1px solid #d8d3e9; border-radius:999px; background:#eeeafc; color:#6453b5; font:600 14px system-ui; } .ds-nav span { border-radius:999px; padding:0 8px; background:#e5e1f5; } .ds-nav:hover { background:#f0eef9; } .ds-nav:focus-visible { outline:2px solid #a92e70; outline-offset:3px; } .ds-nav:active { transform:translateY(1px); } .ds-nav:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }"
     },
     {
       "name": "Note category",
@@ -71,7 +76,20 @@
       "kind": "card",
       "description": "Journal card in the default light palette.",
       "html": "<article class=\"ds-card\"><strong>Rose Garden</strong><p>Maison Botanique</p></article>",
-      "css": ".ds-card { padding:16px; border:1px solid #d8d3e9; border-radius:20px; background:#fdfcfe; color:#1d1a4a; font:16px system-ui; } .ds-card p { margin:4px 0 0; color:#68627d; font-size:14px; }"
+      "css": ".ds-card { padding:16px; border:1px solid #d8d3e9; border-radius:24px; background:#fdfcfe; box-shadow:var(--glass-lift, 0 18px 42px -25px #31234f30); color:#1d1a4a; font:16px system-ui; } .ds-card p { margin:4px 0 0; color:#68627d; font-size:14px; }"
     }
-  ]
+  ],
+  "narrative": {
+    "overview": "Scentkeep uses Manrope headings, outlined controls, and softly rounded glass surfaces. Highlights and refraction carry the active palette through the shell, cards, and controls.\n\nThe default palette is Sakuga ink. Appearance settings provide additional palettes and light/dark modes. All components must consume semantic CSS variables so those choices apply throughout the app.",
+    "dos": [
+      "Do preserve the pink default primary action, ink outlines, and tactile control feedback.",
+      "Do use shared semantic variables and existing control classes across every screen and state.",
+      "Do check both wide and narrow layouts, light and dark modes, long names, and populated and empty states."
+    ],
+    "donts": [
+      "Don't introduce hard-coded beige or neutral surfaces into theme-aware components.",
+      "Don't use text glyphs as substitutes for the existing SVG icon family.",
+      "Don't override specialized range or number input sizing when extending shared input styling."
+    ]
+  }
 }

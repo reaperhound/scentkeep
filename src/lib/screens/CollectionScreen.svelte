@@ -312,7 +312,7 @@
                 <div class="card-priority"><FragrancePriority fragrance={item} onChange={onChangePriority} /></div>
               {/if}
             </div>
-            <div class="fragrance-art" aria-hidden="true">
+            <div class="fragrance-art" class:missing-art={!item.imageUrl} aria-hidden="true">
               {#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={60} />{/if}
             </div>
             <div class="fragrance-footer">
@@ -396,16 +396,16 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs);
-    margin-bottom: var(--space-lg);
+    margin-bottom: var(--space-md);
     padding: var(--space-sm);
     border: 1px solid var(--glass-line);
     border-radius: var(--radius-card);
-    background: var(--glass-hero), var(--glass-panel);
+    background: var(--glass-panel);
     box-shadow: var(--glass-polish);
   }
   .collection-toolbar .collection-controls {
     display: grid;
-    grid-template-columns: minmax(200px, 2.1fr) minmax(max-content, 3fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-xs);
     margin: 0;
   }
@@ -413,9 +413,6 @@
     width: 100%;
     max-width: none;
     min-width: 0;
-    border-color: var(--glass-line);
-    border-radius: var(--radius-input);
-    background: color-mix(in oklab, var(--glass-panel) 64%, transparent);
   }
   .collection-toolbar .search-box input { font-size: var(--text-sm); }
   .collection-toolbar .csv-actions {
@@ -425,10 +422,9 @@
     gap: var(--space-xs);
   }
   .collection-toolbar .csv-actions button {
-    justify-content: flex-start;
+    justify-content: center;
     min-height: 44px;
     padding-inline: var(--space-sm);
-    border-radius: var(--radius-input);
     white-space: nowrap;
   }
   .collection-toolbar .collection-subbar {
@@ -436,9 +432,11 @@
     align-items: center;
     gap: var(--space-xs) var(--space-md);
     margin: 0;
-    padding: var(--space-xs);
-    border-radius: var(--radius-menu);
-    background: color-mix(in oklab, var(--glass-panel) 76%, transparent);
+    padding: var(--space-xs) 0 0;
+    border: 0;
+    border-top: 1px solid var(--color-rule);
+    border-radius: 0;
+    background: transparent;
     box-shadow: none;
   }
   .collection-toolbar .shelf-filters {
@@ -449,33 +447,28 @@
   .collection-toolbar .shelf-filters button {
     gap: var(--space-2xs);
     padding-inline: var(--space-xs);
-    border-radius: var(--radius-input);
   }
   .collection-toolbar .shelf-filters button.active .filter-count { color: inherit; }
   .collection-toolbar .collection-view {
     flex: 1 1 auto;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--space-xs);
     min-width: 0;
   }
   .collection-toolbar .shelf-filters + .collection-view {
-    border-inline-start: 1px solid var(--glass-line);
-    padding-inline-start: var(--space-sm);
+    border-inline-start: 1px solid var(--color-rule);
+    padding-inline-start: var(--space-xs);
   }
   .collection-sort { min-width: 0; }
   .collection-sort :global(.select-trigger) {
     min-width: min(180px, 100%);
-    border-color: var(--glass-line);
   }
   .collection-toolbar .layout-switch {
     flex-shrink: 0;
     padding: 3px;
-    border-radius: var(--radius-input);
-    background: var(--color-paper-3);
   }
   .collection-toolbar .layout-switch button {
     min-width: 48px;
-    border-radius: calc(var(--radius-input) - 3px);
   }
   .collection-result-count {
     position: absolute;
@@ -491,7 +484,6 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       width: 100%;
     }
-    .collection-toolbar .csv-actions button { justify-content: center; }
     .collection-toolbar .collection-sync { grid-column: 1 / -1; }
     .collection-toolbar .collection-view { flex-basis: 100%; flex-wrap: nowrap; }
     .collection-sort { flex: 1; }

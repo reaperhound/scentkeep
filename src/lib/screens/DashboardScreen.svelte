@@ -70,7 +70,7 @@
             {#each recent as item (item.id ?? item)}
               <button class="recent-fragrance" onclick={() => onOpen(item)}>
                 <span class="bottle-art">{#if item.imageUrl}<AsyncImage src={item.imageUrl} />{:else}<NavIcon name="bottle" size={26} />{/if}</span>
-                <span class="fragrance-copy"><strong>{item.name}</strong><span>{item.brand}</span></span>
+                <span class="fragrance-copy"><strong>{item.name}</strong>{#if item.brand}<span>{item.brand}</span>{/if}</span>
                 <span class="shelf-name">{item.shelf === 'Collection' ? 'Owned' : item.shelf}</span><NavIcon name="forward" size={16} />
               </button>
             {/each}
@@ -107,8 +107,8 @@
   .dashboard-hero {
     position: relative;
     display: grid;
-    gap: var(--space-xl);
-    padding: clamp(24px, 4vw, 50px);
+    gap: clamp(24px, 3vw, 40px);
+    padding: clamp(24px, 3vw, 40px);
     overflow: clip;
     border: 1px solid var(--glass-line);
     border-radius: var(--radius-hero);
@@ -137,7 +137,7 @@
     transform: rotate(-24deg);
     background: radial-gradient(ellipse at 59% 68%, transparent 35%, var(--glass-prism-1) 78%), var(--glass-arc);
     box-shadow: inset 0 -2px 4px var(--glass-rim), inset 0 -18px 32px -22px var(--glass-rim), 0 19px 34px -18px var(--glass-prism-shadow);
-    opacity: .76;
+    opacity: .65;
   }
 
   .shelf-light::after {
@@ -150,7 +150,7 @@
 
   .dashboard .heading, .shelf-overview, .dashboard-loading, .dashboard-recovery { position: relative; }
   .dashboard .heading { align-items: end; margin: 0; }
-  .dashboard .heading h1 { max-width: 16ch; font-size: 3.5rem; }
+  .dashboard .heading h1 { max-width: 18ch; font-size: 3.25rem; }
   .dashboard .heading p { color: var(--color-ink-2); }
   .dashboard .message { margin-top: var(--space-md); }
   .shelf-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }
@@ -188,7 +188,7 @@
   .dashboard-pane { min-width: 0; padding: var(--space-lg); }
   .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); margin-bottom: var(--space-md); }
   .section-heading h2 { font-size: var(--text-lg); line-height: 1.25; }
-  .section-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; min-height: 36px; border: 0; background: transparent; color: var(--color-accent); font-weight: 650; font-size: var(--text-xs); }
+  .section-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; min-height: 44px; border: 0; background: transparent; color: var(--color-accent); font-weight: 650; font-size: var(--text-xs); }
   .section-link:hover { text-decoration: underline; }
   .section-description, .dashboard-loading, .dashboard-empty p { color: var(--color-muted); font-size: var(--text-sm); }
   .dashboard-loading { display: flex; align-items: center; min-height: 108px; }
@@ -210,8 +210,6 @@
   .dashboard-empty { display: flex; align-items: flex-start; gap: var(--space-md); padding-block: var(--space-sm); }
   .dashboard-empty .bottle-art { width: 60px; }
   .dashboard-empty p { margin: var(--space-2xs) 0 var(--space-sm); }
-  .dashboard-empty .back-button { min-height: 40px; }
-
   .journal-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-md); padding: var(--space-2xs); }
   .journal-links button { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-md); border: 0; border-radius: calc(var(--radius-card) - 4px); background: transparent; font-weight: 650; text-align: start; }
   .journal-links button > span { flex: 1; }
@@ -229,7 +227,6 @@
     .shelf-icon { width: 34px; }
     .shelf-icon > :global(svg) { width: 19px; }
     .shelf-arrow { display: none; }
-    .section-link { min-height: 44px; }
   }
   @media (max-width: 30rem) {
     .dashboard-hero { gap: var(--space-lg); padding: var(--space-md); }
@@ -240,7 +237,14 @@
     .shelf-light::before, .shelf-light::after { right: -35%; width: 110%; }
     .dashboard-pane { padding: var(--space-md); }
     .journal-links { grid-template-columns: minmax(0, 1fr); }
-    .shelf-name { display: none; }
+    .recent-fragrance {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 4px var(--space-xs);
+    }
+    .recent-fragrance .bottle-art { grid-row: span 2; width: 42px; }
+    .shelf-name { grid-column: 2; justify-self: start; padding: 1px 7px; }
+    .recent-fragrance > :global(svg:last-child) { grid-area: 1 / 3 / span 2; }
     .dashboard-empty { gap: var(--space-sm); }
     .dashboard-empty .bottle-art { width: 38px; }
     .dashboard-empty .bottle-art > :global(svg) { width: 22px; }
