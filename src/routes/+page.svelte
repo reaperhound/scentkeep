@@ -11,6 +11,7 @@
   import { relaunch } from '@tauri-apps/plugin-process';
   import { activeBackendTasks, backend, type AccordBar, type BackupStatus, type CsvImportReport, type Fragrance, type FragranceAccordIndex, type NoteImage, type NoteMetadataCandidate, type NoteMetadataProgress, type NoteUsage, type ParfumoNote, type ParfumoStatus, type WebdavBackup } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
+  import { needsAccordNormalization } from '$lib/accordCategories';
   import AppDialogs from '$lib/screens/AppDialogs.svelte';
   import DashboardScreen from '$lib/screens/DashboardScreen.svelte';
   import CollectionScreen from '$lib/screens/CollectionScreen.svelte';
@@ -169,6 +170,7 @@
 
   function retryAccordIndex() { accordIndexRetry += 1; }
   let noteSearch = $state('');
+  let notesNeedReviewOnly = $state(false);
   let newNoteName = $state('');
   let parfumoNotes = $state<ParfumoNote[]>([]);
   let searchingParfumoNotes = $state(false);
@@ -272,13 +274,18 @@
   const LIST_PAGE_SIZE = 12;
   const allNotes = $derived(noteImages.map((note) => note.name).sort((a, b) => a.localeCompare(b)));
   const noteImagesByName = $derived(new Map(noteImages.map((note) => [note.name.toLocaleLowerCase(), note])));
+  const notesNeedingReview = $derived(new Set(noteImages
+    .filter((note) => needsAccordNormalization(note.categories))
+    .map((note) => note.name)));
   const visibleNotes = $derived.by(() => {
     const query = noteSearch.trim().toLocaleLowerCase();
-    return allNotes.filter((note) => {
+    const matching = allNotes.filter((note) => {
+      if (notesNeedReviewOnly && !notesNeedingReview.has(note)) return false;
       const name = note.toLocaleLowerCase();
       return name.includes(query) ||
         noteImagesByName.get(name)?.categories.some((category) => category.toLocaleLowerCase().includes(query));
     });
+    return matching.sort((a, b) => Number(notesNeedingReview.has(b)) - Number(notesNeedingReview.has(a)));
   });
   const selectedFragrance = $derived(entries.find((item) => item.id === selectedId));
   const notePageCount = $derived(Math.max(1, Math.ceil(visibleNotes.length / LIST_PAGE_SIZE)));
@@ -287,6 +294,7 @@
 
   $effect(() => {
     noteSearch;
+    notesNeedReviewOnly;
     notePage = 1;
   });
 
@@ -1118,6 +1126,7 @@
     {:else if view === 'notes'}
       <NotesScreen
         notes={allNotes} {visibleNotes} {pagedNotes} notesByName={noteImagesByName}
+        {notesNeedingReview} bind:notesNeedReviewOnly
         page={currentNotePage} pageCount={notePageCount} pageSize={LIST_PAGE_SIZE}
         bind:search={noteSearch} bind:newNoteName results={parfumoNotes}
         bind:resultsOpen={parfumoResultsOpen} bind:highlightedResult={highlightedParfumoIndex}

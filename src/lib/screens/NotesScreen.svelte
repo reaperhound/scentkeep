@@ -6,6 +6,7 @@
 
   let {
     notes, visibleNotes, pagedNotes, notesByName, page, pageCount, pageSize,
+    notesNeedingReview, notesNeedReviewOnly = $bindable(),
     search = $bindable(), newNoteName = $bindable(), results, resultsOpen = $bindable(),
     highlightedResult = $bindable(), searching, searchError, savingResult, status,
     editingNote = $bindable(), editedNoteName = $bindable(), savingImage,
@@ -15,6 +16,7 @@
     onStartFragrance, onRename, onDelete, onSaveCategories, onSetImage, onRemoveImage, onChangePage, onOpenNote
   }: {
     notes: string[]; visibleNotes: string[]; pagedNotes: string[]; notesByName: Map<string, NoteImage>;
+    notesNeedingReview: Set<string>; notesNeedReviewOnly: boolean;
     page: number; pageCount: number; pageSize: number; search: string; newNoteName: string;
     results: ParfumoNote[]; resultsOpen: boolean; highlightedResult: number; searching: boolean;
     searchError: string; savingResult: boolean; status: ParfumoStatus | null;
@@ -138,6 +140,21 @@
 
 <div class="page-content">
   <div class="heading"><div><h1>Perfume notes</h1><p>See every note in your collection and give it an image.</p></div><div class="csv-actions"><button class="back-button" disabled={csvBusy} onclick={() => fileInput?.click()}><NavIcon name="import" size={18} /><span>Import CSV</span></button><button class="back-button" disabled={csvBusy} onclick={onExport}><NavIcon name="export" size={18} /><span>Export CSV</span></button><input type="file" accept=".csv,.xlsx,.xls,text/csv" bind:this={fileInput} onchange={onImport} hidden /></div></div>
+  {#if notesNeedingReview.size || notesNeedReviewOnly}
+    <div class="accord-review-banner" class:pending={notesNeedingReview.size > 0}>
+      <div role="status">
+        {#if notesNeedingReview.size}
+          <strong>{notesNeedingReview.size} {notesNeedingReview.size === 1 ? 'note needs' : 'notes need'} accord normalization</strong>
+          <p>These notes have missing or nonstandard categories.</p>
+        {:else}
+          <strong>All note categories are normalized</strong>
+        {/if}
+      </div>
+      <button class="back-button" type="button" onclick={() => notesNeedReviewOnly = !notesNeedReviewOnly}>
+        <NavIcon name="filter" size={16} />{notesNeedReviewOnly ? 'Show all notes' : 'Show notes to review'}
+      </button>
+    </div>
+  {/if}
   {#if success}<div class="message success" role="status">{success}</div>{/if}{#if error}<div class="message error" role="alert">{error}</div>{/if}
   {#if csvReport?.kind === 'notes'}<div class="message import-result" role="status"><strong>Imported {csvReport.result.imported} {csvReport.result.imported === 1 ? 'note' : 'notes'}.</strong>{#if csvReport.result.duplicates.length}<p>Skipped {csvReport.result.duplicates.length} duplicate {csvReport.result.duplicates.length === 1 ? 'note' : 'notes'}:</p><ul>{#each csvReport.result.duplicates as duplicate}<li>{duplicate}</li>{/each}</ul>{/if}</div>{/if}
   <div class="parfumo-note-search">
@@ -169,16 +186,28 @@
     </div>
   {/if}
   {#if visibleNotes.length === 0}
-    <div class="empty-state"><div class="empty-icon"><NavIcon name="notes" size={48} /></div><h2>{notes.length === 0 ? 'No notes in your collection yet' : 'No notes found'}</h2><p>{notes.length === 0 ? 'Add a note above, or add notes to a fragrance.' : 'Try another search term.'}</p>{#if notes.length === 0}<button class="primary-button" onclick={onStartFragrance}>Add a fragrance</button>{/if}</div>
+    <div class="empty-state">
+      <div class="empty-icon"><NavIcon name="notes" size={48} /></div>
+      {#if !notes.length}
+        <h2>No notes in your collection yet</h2><p>Add a note above, or add notes to a fragrance.</p>
+        <button class="primary-button" onclick={onStartFragrance}>Add a fragrance</button>
+      {:else if notesNeedReviewOnly && !notesNeedingReview.size}
+        <h2>No notes left to review</h2>
+      {:else}
+        <h2>No matching notes</h2><p>Try another search term.</p>
+      {/if}
+    </div>
   {:else}
     <div class="notes-grid" role="group" aria-label="Notes on this page" tabindex="-1" bind:this={listElement}>
       {#each pagedNotes as note (note)}
         {@const info = notesByName.get(note.toLocaleLowerCase())}
         {@const usageCount = info?.usageCount ?? 0}
         {@const categories = info?.categories ?? []}
+        {@const needsReview = notesNeedingReview.has(note)}
         {@const imageDraft = imageDrafts[note] ?? ''}
         {@const imageFieldId = `${categorySuggestionsId}-image-${encodeURIComponent(note)}`}
         <article class="note-card">
+          {#if needsReview}<span class="accord-review-tag">Needs review</span>{/if}
           <details class="note-menu">
             <summary aria-label={`Actions for ${note}`}><NavIcon name="more" size={18} /></summary>
             <div class="note-menu-panel">
@@ -194,6 +223,7 @@
               {#if editingCategories === note}
                 <form class="note-category-form" onsubmit={(event) => { event.preventDefault(); onSaveCategories(note); }}>
                   <label for={`${categorySuggestionsId}-field`}>Categories, separated by commas</label>
+                  {#if needsReview}<p class="review-edit-hint">Use standard categories such as Citrus, Woody, or Musky.</p>{/if}
                   <div class="note-input-wrap"><input class="text-input" id={`${categorySuggestionsId}-field`} role="combobox" aria-autocomplete="list" aria-expanded={showCategorySuggestions} aria-controls={showCategorySuggestions ? categorySuggestionsId : undefined} aria-activedescendant={showCategorySuggestions && categorySuggestions[highlightedCategoryIndex] ? `${categorySuggestionsId}-${highlightedCategoryIndex}` : undefined} autocomplete="off" bind:this={categoryInput} bind:value={categoryDraft} placeholder="Fruits, Green notes" onfocus={(event) => { categoryHasFocus = true; trackCategory(event.currentTarget, true); }} oninput={(event) => trackCategory(event.currentTarget, true)} onclick={(event) => trackCategory(event.currentTarget, true)} onselect={(event) => trackCategory(event.currentTarget)} onkeyup={(event) => trackCategory(event.currentTarget)} onblur={() => { categoryHasFocus = false; closeCategorySuggestions(); }} onkeydown={handleCategoryKeydown} />
                     {#if showCategorySuggestions}<div id={categorySuggestionsId} class="note-suggestions" role="listbox" aria-label="Saved categories">{#each categorySuggestions as category, index (category.label)}<button type="button" id={`${categorySuggestionsId}-${index}`} role="option" aria-selected={highlightedCategoryIndex === index} class:highlighted={highlightedCategoryIndex === index} tabindex="-1" onpointerdown={(event) => event.preventDefault()} onclick={() => selectCategory(category)}>{category.label}</button>{/each}</div>{/if}</div>
                   <div><button type="submit">Save categories</button><button type="button" onclick={() => editingCategories = ''}>Cancel</button></div>
@@ -226,6 +256,36 @@
 </div>
 
 <style>
+  .accord-review-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-md);
+    margin-bottom: var(--space-lg);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card);
+    background: var(--glass-panel);
+  }
+  .accord-review-banner.pending {
+    border-color: color-mix(in oklab, var(--color-error) 40%, var(--color-rule));
+    background: var(--color-error-wash);
+  }
+  .accord-review-banner p { color: var(--color-ink-2); font-size: var(--text-sm); }
+  .accord-review-tag {
+    position: absolute;
+    z-index: 1;
+    inset: var(--space-sm) auto auto var(--space-xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: var(--radius-pill);
+    background: var(--color-error-wash);
+    color: var(--color-ink);
+    font-size: var(--text-xs);
+    font-weight: 650;
+    pointer-events: none;
+  }
+  .review-edit-hint { color: var(--color-muted); font-size: var(--text-xs); }
   .note-toolbar-actions { flex-wrap: wrap; }
   .note-toolbar-actions > span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
   .new-note-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: var(--space-xs); }
