@@ -1,11 +1,16 @@
 <script lang="ts">
   import AsyncImage from '$lib/AsyncImage.svelte';
-  import type { Fragrance } from '$lib/backend';
+  import type { Fragrance, FragranceAccordIndex, NoteImage } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
-  let { entries, noteCount, loading, collectionError, error, onRetry, onAdd, onShelf, onOpen, onBrands, onNotes, onSettings }: {
-    entries: Fragrance[]; noteCount: number; loading: boolean; collectionError: string; error: string;
+  let { entries, noteImages, noteLibraryLoading, noteLibraryError, accordIndex, accordIndexLoading, accordIndexError,
+    loading, collectionError, error, onRetry, onRetryNotes, onRetryAccords, onAdd, onShelf, onOpen, onOpenNote, onBrands, onNotes, onSettings }: {
+    entries: Fragrance[]; noteImages: NoteImage[]; loading: boolean; collectionError: string; error: string;
+    noteLibraryLoading: boolean; noteLibraryError: string;
+    accordIndex: FragranceAccordIndex; accordIndexLoading: boolean; accordIndexError: string;
     onRetry: () => void; onAdd: () => void;
+    onRetryNotes: () => void; onRetryAccords: () => void;
     onShelf: (shelf: Fragrance['shelf'], filter?: Fragrance['shelf']) => void; onOpen: (item: Fragrance) => void;
+    onOpenNote: (note: string) => void;
     onBrands: () => void; onNotes: () => void; onSettings: () => void;
   } = $props();
   const shelves = [
@@ -17,6 +22,42 @@
     totals[item.shelf]++;
     return totals;
   }, { Collection: 0, Wishlist: 0, Empties: 0 }));
+  const owned = $derived(entries.filter((item) => item.shelf === 'Collection'));
+  let expandedAccord = $state('');
+  let showAllAccords = $state(false);
+  const accordRanking = $derived.by(() => {
+    const groups = new Map<string, { key: string; label: string; fragrances: Fragrance[] }>();
+    for (const item of owned) {
+      if (item.id === undefined) continue;
+      for (const { key, label } of accordIndex[item.id] ?? []) {
+        const group = groups.get(key);
+        if (group) group.fragrances.push(item);
+        else groups.set(key, { key, label, fragrances: [item] });
+      }
+    }
+    return [...groups.values()].sort((a, b) => b.fragrances.length - a.fragrances.length || a.label.localeCompare(b.label));
+  });
+
+  function noteKeys(item: Fragrance) {
+    return new Set([...item.topNotes, ...item.heartNotes, ...item.baseNotes].map(noteKey).filter(Boolean));
+  }
+
+  function noteKey(name: string) {
+    return name.trim().toLowerCase();
+  }
+
+  const ownedNotes = $derived(new Set(owned.flatMap((item) => [...noteKeys(item)])));
+  const suggestedNotes = $derived.by(() => {
+    const wishlistNotes = new Map<string, number>();
+    for (const item of entries) {
+      if (item.shelf !== 'Wishlist') continue;
+      for (const key of noteKeys(item)) wishlistNotes.set(key, (wishlistNotes.get(key) ?? 0) + 1);
+    }
+    return noteImages.filter(({ name }) => !ownedNotes.has(noteKey(name)))
+      .map((note) => ({ ...note, wishlistCount: wishlistNotes.get(noteKey(note.name)) ?? 0 }))
+      .sort((a, b) => b.wishlistCount - a.wishlistCount || b.usageCount - a.usageCount || a.name.localeCompare(b.name))
+      .slice(0, 6);
+  });
   const recent = $derived([...entries].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || (b.id ?? 0) - (a.id ?? 0)).slice(0, 5));
   const brands = $derived.by(() => {
     const groups = new Map<string, { name: string; count: number }>();
@@ -60,6 +101,71 @@
   {#if error}<div class="message error" role="alert">{error}</div>{/if}
   {#if !loading && !collectionError}
     <div class="dashboard-columns">
+      <section class="dashboard-pane glass-panel" aria-labelledby="owned-accords-title">
+        <div class="section-heading"><h2 id="owned-accords-title">Most owned accords</h2></div>
+        {#if !owned.length}
+          <p class="section-description">Add a fragrance to your Collection to see its accords here.</p>
+        {:else if accordIndexLoading}
+          <p class="section-description" role="status">Counting accords in your collection…</p>
+        {:else if accordIndexError}
+          <p class="section-description" role="alert">Could not load accords. {accordIndexError}</p>
+          <button class="section-link" type="button" onclick={onRetryAccords}>Retry accords</button>
+        {:else if !accordRanking.length}
+          <p class="section-description">Add categories to your perfume notes to see which accords you own.</p>
+        {:else}
+          <p class="section-description">Counts are out of {owned.length} owned {owned.length === 1 ? 'fragrance' : 'fragrances'}. A fragrance can have several accords.</p>
+          <ul class="accord-ranking">
+            {#each (showAllAccords ? accordRanking : accordRanking.slice(0, 6)) as { key, label, fragrances } (key)}
+              <li>
+                <button class="accord-row" type="button" aria-expanded={expandedAccord === key} onclick={() => expandedAccord = expandedAccord === key ? '' : key}>
+                  <span>{label}</span>
+                  <strong>{fragrances.length}</strong>
+                  <NavIcon name="chevron-right" size={16} />
+                  <span class="accord-track" aria-hidden="true"><span style:width={`${fragrances.length / owned.length * 100}%`}></span></span>
+                </button>
+                {#if expandedAccord === key}
+                  <ul class="accord-fragrances" aria-label={`Owned fragrances with ${label}`}>
+                    {#each fragrances as item (item.id ?? item)}
+                      <li><button type="button" onclick={() => onOpen(item)}>{item.name}{#if item.brand}<small>{item.brand}</small>{/if}</button></li>
+                    {/each}
+                  </ul>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          {#if accordRanking.length > 6}
+            <button class="section-link" type="button" aria-expanded={showAllAccords} onclick={() => showAllAccords = !showAllAccords}>{showAllAccords ? 'Show top accords' : `Show all ${accordRanking.length} accords`}</button>
+          {/if}
+        {/if}
+      </section>
+      <section class="dashboard-pane glass-panel" aria-labelledby="suggested-notes-title">
+        <div class="section-heading"><h2 id="suggested-notes-title">Notes to explore</h2></div>
+        {#if noteLibraryLoading}
+          <p class="section-description" role="status">Loading note suggestions…</p>
+        {:else if noteLibraryError}
+          <p class="section-description" role="alert">Could not load the note library. {noteLibraryError}</p>
+          <button class="section-link" type="button" onclick={onRetryNotes}>Retry notes</button>
+        {:else if !ownedNotes.size}
+          <p class="section-description">Add notes to an owned fragrance to see what’s missing from your collection.</p>
+        {:else if !suggestedNotes.length}
+          <p class="section-description">Every note in your library appears in at least one owned fragrance.</p>
+        {:else}
+          <p class="section-description">Missing from your recorded Collection notes, with Wishlist notes first.</p>
+          <ul class="note-suggestions-list">
+            {#each suggestedNotes as note (note.name)}
+              <li>
+                <button type="button" class="suggested-note" id={`dashboard-note-${encodeURIComponent(note.name)}`} onclick={() => onOpenNote(note.name)}>
+                  <span><strong>{note.name}</strong>{#if note.categories.length}<small>{note.categories.slice(0, 2).join(', ')}</small>{/if}</span>
+                  {#if note.wishlistCount}<span class="wishlist-count">{note.wishlistCount} on Wishlist</span>{/if}
+                  <NavIcon name="forward" size={16} />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    </div>
+    <div class="dashboard-columns">
       <section class="dashboard-pane glass-panel" aria-labelledby="recent-title">
         <div class="section-heading">
           <h2 id="recent-title">Recently added</h2>
@@ -98,7 +204,7 @@
     </div>
   {/if}
   <div class="journal-links glass-panel">
-    <button onclick={onNotes}><NavIcon name="notes" size={20} /><span>Perfume notes<small>{noteCount} {noteCount === 1 ? 'note' : 'notes'} in your library</small></span><NavIcon name="forward" size={16} /></button>
+    <button onclick={onNotes}><NavIcon name="notes" size={20} /><span>Perfume notes<small>{noteImages.length} {noteImages.length === 1 ? 'note' : 'notes'} in your library</small></span><NavIcon name="forward" size={16} /></button>
     <button onclick={onSettings}><NavIcon name="settings" size={20} /><span>Settings &amp; backups<small>Manage connections and saved data</small></span><NavIcon name="forward" size={16} /></button>
   </div>
 </div>
@@ -206,6 +312,34 @@
   .brand-ranking li + li { border-top: 1px solid var(--color-rule); }
   .brand-ranking strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .brand-ranking strong span { font-size: var(--text-xs); font-weight: normal; color: var(--color-muted); }
+
+  .accord-ranking, .accord-fragrances, .note-suggestions-list { list-style: none; padding: 0; margin: 0; }
+  .accord-ranking, .note-suggestions-list { margin-top: var(--space-sm); }
+  .accord-row, .suggested-note {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-sm);
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-xs);
+    border: 0;
+    border-radius: var(--radius-input);
+    background: transparent;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .accord-row:hover, .accord-row[aria-expanded='true'], .suggested-note:hover { background: var(--glass-hover); }
+  .accord-row > strong, .wishlist-count { font-variant-numeric: tabular-nums; }
+  .accord-row > :global(svg), .suggested-note > :global(svg) { grid-column: 3; color: var(--color-muted); }
+  .accord-row[aria-expanded='true'] > :global(svg) { transform: rotate(90deg); }
+  .accord-track { grid-column: 1 / -1; height: 4px; overflow: clip; border-radius: var(--radius-pill); background: var(--color-rule); }
+  .accord-track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
+  .accord-fragrances { max-height: 14rem; margin-inline: var(--space-xs); padding-inline-start: var(--space-sm); overflow-y: auto; border-inline-start: 1px solid var(--color-rule); }
+  .accord-fragrances button { width: 100%; min-height: 44px; padding: var(--space-2xs); border: 0; background: transparent; text-align: start; overflow-wrap: anywhere; }
+  .accord-fragrances button:hover { text-decoration: underline; }
+  .note-suggestions-list li + li { border-top: 1px solid var(--color-rule); }
+  .wishlist-count { color: var(--color-accent); font-size: var(--text-xs); }
 
   .dashboard-empty { display: flex; align-items: flex-start; gap: var(--space-md); padding-block: var(--space-sm); }
   .dashboard-empty .bottle-art { width: 60px; }

@@ -1027,6 +1027,7 @@ pub fn run() {
             references::save_reference,
             references::delete_reference,
             accords::get_fragrance_accords,
+            accords::list_fragrance_accords,
             list_note_images,
             note_usage::get_note_usage,
             set_note_image,

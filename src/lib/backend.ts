@@ -4,6 +4,7 @@ import { writable } from 'svelte/store';
 const taskLabels: Record<string, string> = {
   list_fragrances: 'Loading fragrances…',
   get_fragrance_accords: 'Calculating main accords…',
+  list_fragrance_accords: 'Loading fragrance accords…',
   list_note_images: 'Loading perfume notes…',
   get_note_usage: 'Loading note relationships…',
   save_fragrance: 'Saving fragrance…',
@@ -73,6 +74,8 @@ export type NoteMetadataProgress = { checked: number; total: number | null; upda
 type NoteMetadataBatch = { checked: number; updated: number; failed: string[]; lastFailure: string | null; error: string | null };
 export type CategorySuggestion = { label: string; draft: string; caret: number };
 export type AccordBar = { key: string; label: string; score: number; relativeStrength: number; contributingNotes: string[] };
+export type AccordMatch = Pick<AccordBar, 'key' | 'label' | 'contributingNotes'>;
+export type FragranceAccordIndex = Record<number, AccordMatch[]>;
 export type ParfumoNote = { name: string; imageUrl: string; parfumoUrl: string; categories?: string[] };
 export type ParfumoFragranceResult = { name: string; url: string; imageUrl: string };
 export type ParfumoFragranceDraft = Pick<Fragrance, 'name' | 'brand' | 'audience' | 'concentration' | 'perfumer' | 'description' | 'imageUrl' | 'topNotes' | 'heartNotes' | 'baseNotes'> & { year: number | null; notes: ParfumoNote[]; sourceUrl: string; warnings: string[] };
@@ -88,6 +91,7 @@ export const backend = {
   listFragrances: () => invoke<Fragrance[]>('list_fragrances'),
   copyFragranceImage: (id: number) => tauriInvoke<void>('copy_fragrance_image', { id }),
   getFragranceAccords: (fragranceId: number) => invoke<AccordBar[]>('get_fragrance_accords', { fragranceId }),
+  listFragranceAccords: () => invoke<FragranceAccordIndex>('list_fragrance_accords'),
   saveFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<number>('save_fragrance', { fragrance, parfumoNotes }),
   updateFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<void>('update_fragrance', { fragrance, parfumoNotes }),
   changeFragrancePriority: (id: number, priority?: number) =>

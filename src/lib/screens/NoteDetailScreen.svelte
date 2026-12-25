@@ -3,7 +3,7 @@
   import type { Fragrance, NoteImage, NoteUsage } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
 
-  let { note, info, entries, usage, loading, loadError, pairing = $bindable(), onBack, onRetry, onOpenFragrance }: {
+  let { note, info, entries, usage, loading, loadError, pairing = $bindable(), backLabel, onBack, onRetry, onOpenFragrance }: {
     note: string;
     info: NoteImage | undefined;
     entries: Fragrance[];
@@ -11,6 +11,7 @@
     loading: boolean;
     loadError: string;
     pairing: string;
+    backLabel: string;
     onBack: () => void;
     onRetry: () => void;
     onOpenFragrance: (fragrance: Fragrance) => void;
@@ -33,7 +34,7 @@
 </script>
 
 <article class="page-content note-detail" aria-labelledby={`${id}-title`}>
-  <button class="back-button" type="button" onclick={onBack}><NavIcon name="back" size={18} />Back to perfume notes</button>
+  <button class="back-button" type="button" onclick={onBack}><NavIcon name="back" size={18} />{backLabel}</button>
 
   <header class="heading note-heading">
     <div class="note-image">

@@ -9,7 +9,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { check, type Update } from '@tauri-apps/plugin-updater';
   import { relaunch } from '@tauri-apps/plugin-process';
-  import { activeBackendTasks, backend, type AccordBar, type BackupStatus, type CsvImportReport, type Fragrance, type NoteImage, type NoteMetadataCandidate, type NoteMetadataProgress, type NoteUsage, type ParfumoNote, type ParfumoStatus, type WebdavBackup } from '$lib/backend';
+  import { activeBackendTasks, backend, type AccordBar, type BackupStatus, type CsvImportReport, type Fragrance, type FragranceAccordIndex, type NoteImage, type NoteMetadataCandidate, type NoteMetadataProgress, type NoteUsage, type ParfumoNote, type ParfumoStatus, type WebdavBackup } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
   import AppDialogs from '$lib/screens/AppDialogs.svelte';
   import DashboardScreen from '$lib/screens/DashboardScreen.svelte';
@@ -18,6 +18,7 @@
   import EditorScreen from '$lib/screens/EditorScreen.svelte';
   import NotesScreen from '$lib/screens/NotesScreen.svelte';
   import NoteDetailScreen from '$lib/screens/NoteDetailScreen.svelte';
+  import FragranceFinderScreen from '$lib/screens/FragranceFinderScreen.svelte';
   import ListsScreen from '$lib/screens/ListsScreen.svelte';
   import ReferencesScreen from '$lib/screens/ReferencesScreen.svelte';
   import SettingsScreen from '$lib/screens/SettingsScreen.svelte';
@@ -52,21 +53,24 @@
   let importedFragranceNotes = $state<ParfumoNote[]>([]);
   let entries = $state<Fragrance[]>([]);
   let editorVersion = $state(0);
-  let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'note-detail' | 'references' | 'lists' | 'detail' | 'settings'>('dashboard');
+  let view = $state<'dashboard' | 'form' | 'library' | 'notes' | 'note-detail' | 'finder' | 'references' | 'lists' | 'detail' | 'settings'>('dashboard');
   let collectionLoading = $state(true);
   let collectionError = $state('');
   let selectedList = $state('');
   let restoreVersion = $state(0);
-  let detailOrigin = $state<'lists' | 'dashboard' | 'library' | 'note-detail'>('library');
+  let detailOrigin = $state<'lists' | 'dashboard' | 'library' | 'note-detail' | 'finder'>('library');
+  let finderOpened = $state(false);
   let selectedNote = $state('');
+  let noteOrigin = $state<'notes' | 'dashboard'>('notes');
+  const noteBackLabel = $derived(noteOrigin === 'dashboard' ? 'Back to dashboard' : 'Back to perfume notes');
   let notePairing = $state('');
   let noteUsage = $state<NoteUsage | null>(null);
   let noteUsageError = $state('');
   let noteUsageRequest = 0;
   let brandsMode = $state(false);
   let activeShelf = $state<'Collection' | 'Wishlist' | 'Empties'>('Collection');
-  const inNotes = $derived(view === 'notes' || view === 'note-detail' || (view === 'detail' && detailOrigin === 'note-detail'));
-  const detailOriginLabel = $derived(detailOrigin === 'lists' ? selectedList || 'Custom lists' : detailOrigin === 'dashboard' ? 'Dashboard' : detailOrigin === 'note-detail' ? selectedNote : brandsMode ? 'Brands' : activeShelf);
+  const inNotes = $derived(view === 'notes' || (noteOrigin === 'notes' && (view === 'note-detail' || (view === 'detail' && detailOrigin === 'note-detail'))));
+  const detailOriginLabel = $derived(detailOrigin === 'lists' ? selectedList || 'Custom lists' : detailOrigin === 'dashboard' ? 'Dashboard' : detailOrigin === 'note-detail' ? selectedNote : detailOrigin === 'finder' ? 'Fragrance Finder' : brandsMode ? 'Brands' : activeShelf);
   const detailBackLabel = $derived(`Back to ${detailOrigin === 'note-detail' ? selectedNote : detailOriginLabel.toLowerCase()}`);
   const editorParentLabel = $derived(brandsMode ? 'Brands' : fragrance.shelf);
   let collectionFilter = $state<Fragrance['shelf'] | null>(null);
@@ -77,7 +81,7 @@
   $effect.pre(() => {
     const screen = view === 'library' ? `library:${brandsMode ? 'Brands' : activeShelf}` : view;
     if (screen === previousScreen) return;
-    if (previousScreen === 'notes' || previousScreen === 'note-detail' || previousScreen.startsWith('library:')) {
+    if (previousScreen === 'notes' || previousScreen === 'note-detail' || previousScreen === 'finder' || previousScreen.startsWith('library:')) {
       listScrollPositions.set(previousScreen, window.scrollY);
     }
     previousScreen = screen;
@@ -138,6 +142,32 @@
   let fragranceAccordsError = $state('');
   let accordRequestVersion = 0;
   let noteImages = $state<NoteImage[]>([]);
+  let noteLibraryLoading = $state(true);
+  let noteLibraryError = $state('');
+  let accordIndex = $state<FragranceAccordIndex>({});
+  let accordIndexLoading = $state(true);
+  let accordIndexError = $state('');
+  let accordIndexRetry = $state(0);
+
+  $effect(() => {
+    // Both views use the same index and refresh it when the library changes.
+    void noteImages;
+    void accordIndexRetry;
+    if (collectionLoading || collectionError || noteLibraryLoading || !entries.length) return;
+    let current = true;
+    accordIndexLoading = true;
+    accordIndexError = '';
+    backend.listFragranceAccords().then((index) => {
+      if (current) accordIndex = index;
+    }).catch((cause) => {
+      if (current) accordIndexError = String(cause);
+    }).finally(() => {
+      if (current) accordIndexLoading = false;
+    });
+    return () => { current = false; };
+  });
+
+  function retryAccordIndex() { accordIndexRetry += 1; }
   let noteSearch = $state('');
   let newNoteName = $state('');
   let parfumoNotes = $state<ParfumoNote[]>([]);
@@ -242,7 +272,14 @@
   const LIST_PAGE_SIZE = 12;
   const allNotes = $derived(noteImages.map((note) => note.name).sort((a, b) => a.localeCompare(b)));
   const noteImagesByName = $derived(new Map(noteImages.map((note) => [note.name.toLocaleLowerCase(), note])));
-  const visibleNotes = $derived(allNotes.filter((note) => note.toLocaleLowerCase().includes(noteSearch.toLocaleLowerCase())));
+  const visibleNotes = $derived.by(() => {
+    const query = noteSearch.trim().toLocaleLowerCase();
+    return allNotes.filter((note) => {
+      const name = note.toLocaleLowerCase();
+      return name.includes(query) ||
+        noteImagesByName.get(name)?.categories.some((category) => category.toLocaleLowerCase().includes(query));
+    });
+  });
   const selectedFragrance = $derived(entries.find((item) => item.id === selectedId));
   const notePageCount = $derived(Math.max(1, Math.ceil(visibleNotes.length / LIST_PAGE_SIZE)));
   const currentNotePage = $derived(Math.min(notePage, notePageCount));
@@ -314,15 +351,20 @@
     finally { collectionLoading = false; }
   }
 
+  async function loadNoteLibrary() {
+    noteLibraryLoading = true;
+    noteLibraryError = '';
+    try { noteImages = await backend.listNoteImages(); }
+    catch (cause) { noteLibraryError = error = String(cause); }
+    finally { noteLibraryLoading = false; }
+  }
+
   onMount(async () => {
     profileName = localStorage.getItem('scentkeep.profile.name') || 'Scentkeeper';
     profilePicture = localStorage.getItem('scentkeep.profile.picture') || '';
 
-    let refreshedNoteImagesLoaded = false;
     const collectionRequest = loadCollection();
-    const noteImagesRequest = backend.listNoteImages().then((images) => {
-      if (!refreshedNoteImagesLoaded) noteImages = images;
-    }).catch((cause) => error = String(cause));
+    const noteImagesRequest = loadNoteLibrary();
     if (!isTauri()) {
       await Promise.all([collectionRequest, noteImagesRequest]);
       return;
@@ -351,7 +393,7 @@
     const parfumoRequest = backend.parfumoStatus().then(async (status) => {
       parfumoStatus = status;
       if (!status.connected) return;
-      await refreshNoteMetadata('missing', false, () => { refreshedNoteImagesLoaded = true; });
+      await refreshNoteMetadata('missing', false);
     }).catch((cause) => error = `Could not load Parfumo connection: ${String(cause)}`);
 
     await Promise.allSettled([updateSupportRequest, parfumoRequest]);
@@ -684,7 +726,7 @@
       success = `Categories saved for ${note}.`;
     } catch (e) { error = String(e); }
   }
-  async function refreshNoteMetadata(scope: 'missing' | 'existing', interactive = true, onReload?: () => void) {
+  async function refreshNoteMetadata(scope: 'missing' | 'existing', interactive = true) {
     if (refreshingNoteMetadata) return;
     if (interactive) { error = ''; success = ''; }
     refreshingNoteMetadata = scope;
@@ -725,9 +767,7 @@
     }
     try {
       if (updated) {
-        const refreshed = await backend.listNoteImages();
-        onReload?.();
-        noteImages = refreshed;
+        noteImages = await backend.listNoteImages();
       }
       if (interactive) {
         success = updated ? `Updated categories for ${updated} ${updated === 1 ? 'note' : 'notes'}.` : '';
@@ -763,10 +803,25 @@
       view = 'note-detail';
       void focusNoteHeading();
     }
+    else if (detailOrigin === 'finder') {
+      view = 'finder';
+      void tick().then(() => {
+        if (view === 'finder') {
+          (document.getElementById(`finder-result-${selectedId}`) ?? document.getElementById('finder-title'))?.focus({ preventScroll: true });
+        }
+      });
+    }
     else view = 'library';
   }
   function showBrands() { brandsMode = true; collectionFilter = null; view = 'library'; error = ''; success = ''; void closeNavigation(); }
   function showNotes() { view = 'notes'; error = ''; success = ''; void closeNavigation(); }
+  async function showFinder() {
+    finderOpened = true;
+    view = 'finder'; error = ''; success = '';
+    await closeNavigation();
+    await tick();
+    if (view === 'finder') document.getElementById('finder-title')?.focus({ preventScroll: true });
+  }
   async function focusNoteHeading() {
     await tick();
     if (view === 'note-detail') document.querySelector<HTMLElement>('[data-note-heading]')?.focus({ preventScroll: true });
@@ -787,6 +842,7 @@
     if (noteUsageError) void loadNoteUsage();
   }
   function openNote(note: string) {
+    noteOrigin = view === 'dashboard' ? 'dashboard' : 'notes';
     selectedNote = note;
     notePairing = '';
     listScrollPositions.delete('note-detail');
@@ -795,6 +851,12 @@
     void focusNoteHeading();
   }
   async function backToNotes() {
+    if (noteOrigin === 'dashboard') {
+      showDashboard();
+      await tick();
+      if (view === 'dashboard') document.getElementById(`dashboard-note-${encodeURIComponent(selectedNote)}`)?.focus();
+      return;
+    }
     showNotes();
     await tick();
     if (view === 'notes') document.getElementById(`open-note-${encodeURIComponent(selectedNote)}`)?.focus({ preventScroll: true });
@@ -859,7 +921,7 @@
     }
   }
   function openDetail(item: Fragrance) {
-    detailOrigin = view === 'lists' || view === 'dashboard' || view === 'note-detail' ? view : 'library';
+    detailOrigin = view === 'lists' || view === 'dashboard' || view === 'note-detail' || view === 'finder' ? view : 'library';
     selectedId = item.id ?? null; view = 'detail'; error = ''; success = '';
     fragranceAccords = [];
     fragranceAccordsError = '';
@@ -988,6 +1050,7 @@
     <button title="Custom lists" aria-current={view === 'lists' ? 'page' : undefined} class:active={view === 'lists'} class="nav-link" onclick={() => { selectedList = ''; view = 'lists'; void closeNavigation(); }}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Custom lists</span></button>
     <button title="Brands" aria-current={view === 'library' && brandsMode ? 'page' : undefined} class:active={view === 'library' && brandsMode} class="nav-link" onclick={showBrands}><span class="nav-icon"><NavIcon name="library" size={18} /></span><span class="nav-text">Brands</span></button>
     <button title="Perfume notes" aria-current={inNotes ? 'page' : undefined} class:active={inNotes} class="nav-link" onclick={showNotes}><span class="nav-icon"><NavIcon name="notes" size={18} /></span><span class="nav-text">Perfume notes</span><em>{allNotes.length}</em></button>
+    <button title="Fragrance Finder" aria-current={view === 'finder' ? 'page' : undefined} class:active={view === 'finder' || (view === 'detail' && detailOrigin === 'finder')} class="nav-link" onclick={showFinder}><span class="nav-icon"><NavIcon name="search" size={18} /></span><span class="nav-text">Fragrance Finder</span></button>
     <button title="References" aria-current={view === 'references' ? 'page' : undefined} class:active={view === 'references'} class="nav-link" onclick={showReferences}><span class="nav-icon"><NavIcon name="link" size={18} /></span><span class="nav-text">References</span></button>
     <button title="Add fragrance" aria-current={view === 'form' && fragrance.id === undefined ? 'page' : undefined} class:active={view === 'form' && fragrance.id === undefined} class="nav-link nav-link-add" onclick={startNew}><span class="nav-icon"><NavIcon name="add" size={18} /></span><span class="nav-text">Add fragrance</span></button>
     <button title="Settings" aria-current={view === 'settings' ? 'page' : undefined} class:active={view === 'settings'} class="nav-link" bind:this={lastNavigationButton} onclick={showSettings}><span class="nav-icon"><NavIcon name="settings" size={18} /></span><span class="nav-text">Settings</span></button>
@@ -1000,7 +1063,7 @@
         <button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-controls="main-navigation" aria-expanded={mobileSidebarOpen} bind:this={mobileMenuButton} onclick={openNavigation}><NavIcon name="menu" /></button>
         {#if view !== 'library' && view !== 'dashboard'}
           {@const back = view === 'detail' ? { label: detailBackLabel, action: backFromDetail }
-            : view === 'note-detail' ? { label: 'Back to perfume notes', action: backToNotes }
+            : view === 'note-detail' ? { label: noteBackLabel, action: backToNotes }
             : view === 'form' ? { label: `Back to ${editorParentLabel.toLowerCase()}`, action: backFromEditor }
             : view === 'lists' && selectedList ? { label: 'Back to custom lists', action: () => selectedList = '' }
             : { label: 'Back to dashboard', action: showDashboard }}
@@ -1017,7 +1080,7 @@
             <span aria-hidden="true">/</span>
             <span aria-current="page">{view === 'form' ? (fragrance.id === undefined ? 'Add fragrance' : 'Edit fragrance') : (selectedFragrance?.name ?? 'Fragrance')}</span>
           {:else if view === 'note-detail'}
-            <button type="button" onclick={backToNotes}>Perfume notes</button>
+            <button type="button" onclick={backToNotes}>{noteOrigin === 'dashboard' ? 'Dashboard' : 'Perfume notes'}</button>
             <span aria-hidden="true">/</span>
             <span aria-current="page">{selectedNote}</span>
           {:else if view === 'lists'}
@@ -1027,7 +1090,7 @@
             {/if}
             <span aria-current="page">{selectedList || 'Custom lists'}</span>
           {:else}
-            <span aria-current="page">{view === 'references' ? 'References' : view === 'settings' ? 'Settings' : 'Perfume notes'}</span>
+            <span aria-current="page">{view === 'finder' ? 'Fragrance Finder' : view === 'references' ? 'References' : view === 'settings' ? 'Settings' : 'Perfume notes'}</span>
           {/if}
         </nav>
         <div class="top-actions">
@@ -1041,7 +1104,9 @@
       <div class="update-notice" role="status"><span>{updateMessage}</span>{#if availableUpdate && !installingUpdate}{#if canInstallUpdate}<button onclick={installUpdate}>Update and restart</button>{:else}<button onclick={() => openUrl('https://github.com/reaperhound/scentkeep/releases/latest')}>Open release page</button>{/if}{/if}</div>
     {/if}
     {#if view === 'dashboard'}
-      <DashboardScreen {entries} noteCount={allNotes.length} loading={collectionLoading} {collectionError} {error} onRetry={loadCollection} onAdd={() => { activeShelf = 'Collection'; startNew(); }} onShelf={showShelf} onOpen={openDetail} onBrands={showBrands} onNotes={showNotes} onSettings={showSettings} />
+      <DashboardScreen {entries} {noteImages} {noteLibraryLoading} {noteLibraryError} {accordIndex} {accordIndexLoading} {accordIndexError}
+        loading={collectionLoading} {collectionError} {error} onRetry={loadCollection} onRetryNotes={loadNoteLibrary} onRetryAccords={retryAccordIndex}
+        onAdd={() => { activeShelf = 'Collection'; startNew(); }} onShelf={showShelf} onOpen={openDetail} onOpenNote={openNote} onBrands={showBrands} onNotes={showNotes} onSettings={showSettings} />
     {:else if view === 'form'}
       {#key editorVersion}<EditorScreen bind:fragrance bind:importedNotes={importedFragranceNotes} {entries} noteNames={allNotes} {parfumoStatus} {error} {saving} onSave={save} />{/key}
     {:else if view === 'detail' && selectedFragrance}
@@ -1049,7 +1114,7 @@
     {:else if view === 'note-detail'}
       <NoteDetailScreen note={selectedNote} info={noteImagesByName.get(selectedNote.toLocaleLowerCase())} {entries} usage={noteUsage}
         loadError={noteUsageError || collectionError} loading={collectionLoading} bind:pairing={notePairing}
-        onBack={backToNotes} onRetry={retryNoteDetail} onOpenFragrance={openDetail} />
+        backLabel={noteBackLabel} onBack={backToNotes} onRetry={retryNoteDetail} onOpenFragrance={openDetail} />
     {:else if view === 'notes'}
       <NotesScreen
         notes={allNotes} {visibleNotes} {pagedNotes} notesByName={noteImagesByName}
@@ -1078,6 +1143,12 @@
         onOpenParfumo={openParfumoLogin} onSaveParfumo={saveParfumoConnection}
         onDisconnectParfumo={disconnectParfumo} onResetParfumo={resetParfumoBrowser}
       />
+    {/if}
+    {#if finderOpened}
+      <div hidden={view !== 'finder'}>
+        <FragranceFinderScreen {entries} accords={accordIndex} accordLoading={accordIndexLoading} accordError={accordIndexError}
+          loading={collectionLoading} loadError={collectionError} onRetry={loadCollection} onRetryAccords={retryAccordIndex} onOpen={openDetail} />
+      </div>
     {/if}
     <div hidden={view !== 'library'}>
       <CollectionScreen

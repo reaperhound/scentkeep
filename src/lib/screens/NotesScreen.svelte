@@ -147,7 +147,7 @@
   </div>
   {#if !status?.connected}<p class="note-source-tip">Connect Parfumo in Settings to search its notes. You can still add a note by name.</p>{/if}
   <div class="library-toolbar">
-    <div class="search-box"><NavIcon name="search" size={18} /><input aria-label="Search notes" placeholder="Search perfume notes..." bind:value={search} /></div>
+    <div class="search-box"><NavIcon name="search" size={18} /><input aria-label="Search notes by name or category" placeholder="Search notes or categories…" bind:value={search} /></div>
     <div class="note-toolbar-actions">
       <button type="button" disabled={!!refreshingMetadata} onclick={() => onRefreshMetadata('missing')}>{refreshingMetadata === 'missing' ? 'Filling metadata…' : 'Fill missing metadata'}</button>
       <button type="button" disabled={!!refreshingMetadata} onclick={() => onRefreshMetadata('existing')}>{refreshingMetadata === 'existing' ? 'Replacing categories…' : 'Replace categories from Fragrantica'}</button>
