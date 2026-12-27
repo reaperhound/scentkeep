@@ -1,3 +1,4 @@
+import type { RecordDates } from './date-sort';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export type ReferenceDraft = {
@@ -8,7 +9,7 @@ export type ReferenceDraft = {
   tags: string[];
 };
 
-export type Reference = ReferenceDraft & { id: number };
+export type Reference = ReferenceDraft & RecordDates & { id: number };
 
 const storageKey = 'scentkeep.references';
 
@@ -31,7 +32,12 @@ export function parseTags(value: string): string[] {
 }
 
 function browserReferences(): Reference[] {
-  return JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+  const entries: Reference[] = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+  return entries.map((entry) => ({ ...entry, createdAt: entry.createdAt ?? browserTimestamp(entry.id) }));
+}
+
+function browserTimestamp(time: number) {
+  return new Date(time).toISOString().slice(0, -1).replace('T', ' ');
 }
 
 export const references = {
@@ -42,10 +48,17 @@ export const references = {
     if (isTauri()) return invoke('save_reference', { id, draft });
 
     const entries = browserReferences();
-    if (id !== null && !entries.some((entry) => entry.id === id)) {
+    const previous = entries.find((entry) => entry.id === id);
+    if (id !== null && !previous) {
       throw new Error('This reference was deleted.');
     }
-    const entry = { ...draft, id: id ?? Math.max(Date.now(), (entries[0]?.id ?? 0) + 1) };
+    const now = Date.now();
+    const entry = {
+      ...draft,
+      id: id ?? Math.max(now, (entries[0]?.id ?? 0) + 1),
+      createdAt: previous?.createdAt ?? browserTimestamp(now),
+      modifiedAt: previous ? browserTimestamp(now) : null
+    };
     const updated = id === null ? [entry, ...entries] : entries.map((item) => item.id === id ? entry : item);
     localStorage.setItem(storageKey, JSON.stringify(updated));
     return entry;

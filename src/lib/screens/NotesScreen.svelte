@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListingSortMenu from '$lib/ListingSortMenu.svelte';
+  import type { ListingSort } from '$lib/date-sort';
   import { tick } from 'svelte';
   import AsyncImage from '$lib/AsyncImage.svelte';
   import { backend, type CategorySuggestion, type CsvImportReport, type NoteImage, type NoteMetadataProgress, type ParfumoNote, type ParfumoStatus } from '$lib/backend';
@@ -7,7 +9,7 @@
   let {
     notes, visibleNotes, pagedNotes, notesByName, page, pageCount, pageSize,
     notesNeedingReview, notesNeedReviewOnly = $bindable(),
-    search = $bindable(), newNoteName = $bindable(), results, resultsOpen = $bindable(),
+    search = $bindable(), sort = $bindable(), newNoteName = $bindable(), results, resultsOpen = $bindable(),
     highlightedResult = $bindable(), searching, searchError, savingResult, status,
     editingNote = $bindable(), editedNoteName = $bindable(), savingImage,
     imageDrafts = $bindable(), editingCategories = $bindable(), categoryDraft = $bindable(),
@@ -17,7 +19,7 @@
   }: {
     notes: string[]; visibleNotes: string[]; pagedNotes: string[]; notesByName: Map<string, NoteImage>;
     notesNeedingReview: Set<string>; notesNeedReviewOnly: boolean;
-    page: number; pageCount: number; pageSize: number; search: string; newNoteName: string;
+    page: number; pageCount: number; pageSize: number; search: string; sort: ListingSort; newNoteName: string;
     results: ParfumoNote[]; resultsOpen: boolean; highlightedResult: number; searching: boolean;
     searchError: string; savingResult: boolean; status: ParfumoStatus | null;
     editingNote: string; editedNoteName: string; savingImage: string; imageDrafts: Record<string, string>;
@@ -163,8 +165,9 @@
     {#if status?.connected && newNoteName.trim().length >= 2 && resultsOpen}<div id="parfumo-note-results" class="parfumo-note-results" role="listbox" aria-label="Parfumo note results"><div class="suggestions-heading">Parfumo notes</div>{#if searching}<p>Searching Parfumo…</p>{:else if searchError}<p class="parfumo-result-error">{searchError}</p>{:else if results.length === 0}<p>No matching Parfumo notes.</p>{:else}{#each results as note, index}<button type="button" role="option" aria-selected={highlightedResult === index} class:highlighted={highlightedResult === index} tabindex="-1" disabled={savingResult} onclick={() => onSelectResult(note)}>{#if note.imageUrl}<img src={thumbnail(note.imageUrl)} alt="" loading="lazy" decoding="async" />{:else}<span class="parfumo-result-placeholder"><NavIcon name="notes" size={18} /></span>{/if}<span>{note.name}<small>Save Parfumo note</small></span></button>{/each}{/if}</div>{/if}
   </div>
   {#if !status?.connected}<p class="note-source-tip">Connect Parfumo in Settings to search its notes. You can still add a note by name.</p>{/if}
-  <div class="library-toolbar">
+  <div class="library-toolbar note-library-toolbar">
     <div class="search-box"><NavIcon name="search" size={18} /><input aria-label="Search notes by name or category" placeholder="Search notes or categories…" bind:value={search} /></div>
+    <ListingSortMenu label="Sort notes" bind:value={sort} defaultLabel="Needs review first" />
     <div class="note-toolbar-actions">
       <button type="button" disabled={!!refreshingMetadata} onclick={() => onRefreshMetadata('missing')}>{refreshingMetadata === 'missing' ? 'Filling metadata…' : 'Fill missing metadata'}</button>
       <button type="button" disabled={!!refreshingMetadata} onclick={() => onRefreshMetadata('existing')}>{refreshingMetadata === 'existing' ? 'Replacing categories…' : 'Replace categories from Fragrantica'}</button>
@@ -256,6 +259,7 @@
 </div>
 
 <style>
+  .note-library-toolbar { flex-wrap: wrap; }
   .accord-review-banner {
     display: flex;
     flex-wrap: wrap;

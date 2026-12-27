@@ -114,7 +114,7 @@ impl TryFrom<FragranceRow> for Fragrance {
         };
         Ok(Self {
             id: None,
-            created_at: String::new(),
+            dates: RecordDates::default(),
             collection: row.collection,
             name: row.name,
             brand: row.brand,
@@ -553,28 +553,7 @@ mod tests {
     use super::*;
 
     fn test_db() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch("CREATE TABLE fragrances (
-            id INTEGER PRIMARY KEY, collection TEXT, name TEXT, brand TEXT, year INTEGER,
-            audience TEXT, description TEXT, top_notes TEXT, heart_notes TEXT, base_notes TEXT,
-            perfumer TEXT, bottle_rating REAL, ratings TEXT NOT NULL DEFAULT '{}', rating_count INTEGER, image_url TEXT,
-            shelf TEXT NOT NULL DEFAULT 'Collection', bottles_owned INTEGER NOT NULL DEFAULT 0,
-            bottles_finished INTEGER NOT NULL DEFAULT 0, favourite INTEGER NOT NULL DEFAULT 0,
-            price_bought REAL, current_price REAL, concentration TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            priority INTEGER NOT NULL DEFAULT 0
-        ); CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]');
-        CREATE TABLE fragrance_notes (
-            fragrance_id INTEGER NOT NULL REFERENCES fragrances(id) ON DELETE CASCADE,
-            note_name TEXT NOT NULL COLLATE NOCASE REFERENCES note_images(name) ON UPDATE CASCADE ON DELETE CASCADE,
-            layer TEXT NOT NULL CHECK (layer IN ('top', 'heart', 'base')),
-            position INTEGER NOT NULL,
-            PRIMARY KEY (fragrance_id, layer, position)
-        ); CREATE TABLE saved_references (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, url TEXT NOT NULL,
-            note TEXT NOT NULL, thumbnail TEXT NOT NULL, tags TEXT NOT NULL
-        );").unwrap();
-        conn
+        initialize_database(Connection::open_in_memory().unwrap()).unwrap()
     }
 
     #[test]
@@ -729,7 +708,7 @@ mod tests {
     fn webdav_sync_imports_references_without_overwriting_local_ids() {
         let mut target = test_db();
         target.execute(
-            "INSERT INTO saved_references VALUES (1, 'Local', 'https://example.com/', '', '', '[]')",
+            "INSERT INTO saved_references (id, title, url, note, thumbnail, tags) VALUES (1, 'Local', 'https://example.com/', '', '', '[]')",
             [],
         ).unwrap();
         let remote = serde_json::json!([{
@@ -738,7 +717,9 @@ mod tests {
             "url": "https://example.com/",
             "note": "A review",
             "thumbnail": "https://example.com/image.jpg",
-            "tags": ["Reviews"]
+            "tags": ["Reviews"],
+            "createdAt": "2025-01-01 12:00:00",
+            "modifiedAt": "2025-01-02 12:00:00"
         }]);
         let json = remote.to_string();
 

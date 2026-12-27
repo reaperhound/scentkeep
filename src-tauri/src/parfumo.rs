@@ -1730,7 +1730,7 @@ mod fragrance_tests {
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
              CREATE TABLE fragrances (id INTEGER PRIMARY KEY, top_notes TEXT, heart_notes TEXT, base_notes TEXT);
-             CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]');",
+             CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]', created_at TEXT, modified_at TEXT);",
         ).unwrap();
         crate::ensure_fragrance_notes_schema(&mut conn).unwrap();
         conn

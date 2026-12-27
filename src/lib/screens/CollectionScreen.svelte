@@ -4,6 +4,7 @@
   import { tick } from 'svelte';
   import type { CsvImportReport, Fragrance, WebdavBackup } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
+  import { compareByDate, dateSortOptions } from '$lib/date-sort';
   import SelectMenu from '$lib/SelectMenu.svelte';
 
   let {
@@ -111,22 +112,21 @@
   });
   let search = $state('');
   const sortOptions = [
-    { value: 'newest', label: 'Recently added' },
-    { value: 'oldest', label: 'First added' },
+    ...dateSortOptions,
     { value: 'priority', label: 'Priority' },
     { value: 'title-asc', label: 'Title: A–Z' },
     { value: 'title-desc', label: 'Title: Z–A' }
   ] as const;
-  let sort = $state<(typeof sortOptions)[number]['value']>('newest');
+  let sort = $state<(typeof sortOptions)[number]['value']>('last-created');
   const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
   function compareEntries(a: Fragrance, b: Fragrance) {
-    const addedOrder = (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.id ?? 0) - (b.id ?? 0);
-    if (sort === 'newest') return -addedOrder;
-    if (sort === 'oldest') return addedOrder;
-    if (sort === 'priority') return b.priority - a.priority || -addedOrder;
-    const titleOrder = titleCollator.compare(a.name, b.name);
-    return (sort === 'title-asc' ? titleOrder : -titleOrder) || addedOrder;
+    if (sort === 'priority') return b.priority - a.priority || compareByDate(a, b, 'last-created');
+    if (sort === 'title-asc' || sort === 'title-desc') {
+      const titleOrder = titleCollator.compare(a.name, b.name);
+      return (sort === 'title-asc' ? titleOrder : -titleOrder) || compareByDate(a, b, 'first-created');
+    }
+    return compareByDate(a, b, sort);
   }
   const filters = [
     { name: 'All', icon: 'grid', shelf: null },

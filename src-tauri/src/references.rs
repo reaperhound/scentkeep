@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use url::Url;
 
+use super::RecordDates;
+
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReferenceDraft {
@@ -16,6 +18,8 @@ pub(crate) struct ReferenceDraft {
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Reference {
     id: i64,
+    #[serde(flatten)]
+    dates: RecordDates,
     #[serde(flatten)]
     draft: ReferenceDraft,
 }
@@ -51,7 +55,13 @@ pub(super) fn merge_backup(transaction: &Transaction<'_>, json: &str) -> Result<
         {
             *count -= 1;
         } else {
-            insert_reference(transaction, &reference.draft)?;
+            let id = insert_reference(transaction, &reference.draft)?;
+            transaction
+                .execute(
+                    "UPDATE saved_references SET created_at = ?, modified_at = ? WHERE id = ?",
+                    params![reference.dates.created_at, reference.dates.modified_at, id],
+                )
+                .map_err(|error| error.to_string())?;
             added += 1;
         }
     }
@@ -61,7 +71,7 @@ pub(super) fn merge_backup(transaction: &Transaction<'_>, json: &str) -> Result<
 pub(super) fn load_references(conn: &Connection) -> Result<Vec<Reference>, String> {
     let mut statement = conn
         .prepare(
-            "SELECT id, title, url, note, thumbnail, tags FROM saved_references ORDER BY id DESC",
+            "SELECT id, title, url, note, thumbnail, tags, created_at, modified_at FROM saved_references ORDER BY id DESC",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
@@ -73,14 +83,17 @@ pub(super) fn load_references(conn: &Connection) -> Result<Vec<Reference>, Strin
                 row.get::<_, String>(3)?,
                 row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
+                RecordDates::read(row, 6)?,
             ))
         })
         .map_err(|error| error.to_string())?;
 
     rows.map(|row| {
-        let (id, title, url, note, thumbnail, tags) = row.map_err(|error| error.to_string())?;
+        let (id, title, url, note, thumbnail, tags, dates) =
+            row.map_err(|error| error.to_string())?;
         Ok(Reference {
             id,
+            dates,
             draft: ReferenceDraft {
                 title,
                 url,
@@ -141,10 +154,13 @@ pub(crate) fn save_reference(
     mut draft: ReferenceDraft,
 ) -> Result<Reference, String> {
     draft.normalize()?;
-    let conn = super::database(&app)?;
+    let mut conn = super::database(&app)?;
+    let conn_tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
     let id = if let Some(id) = id {
         let tags = serde_json::to_string(&draft.tags).map_err(|error| error.to_string())?;
-        let updated = conn.execute(
+        let updated = conn_tx.execute(
             "UPDATE saved_references SET title = ?1, url = ?2, note = ?3, thumbnail = ?4, tags = ?5 WHERE id = ?6",
             params![draft.title, draft.url, draft.note, draft.thumbnail, tags, id],
         ).map_err(|error| error.to_string())?;
@@ -153,10 +169,18 @@ pub(crate) fn save_reference(
         }
         id
     } else {
-        insert_reference(&conn, &draft)?
+        insert_reference(&conn_tx, &draft)?
     };
+    let dates = conn_tx
+        .query_row(
+            "SELECT created_at, modified_at FROM saved_references WHERE id = ?",
+            [id],
+            |row| RecordDates::read(row, 0),
+        )
+        .map_err(|error| error.to_string())?;
+    conn_tx.commit().map_err(|error| error.to_string())?;
     super::backup::after_reference_change(&app)?;
-    Ok(Reference { id, draft })
+    Ok(Reference { id, dates, draft })
 }
 
 #[tauri::command]
@@ -180,12 +204,12 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
             "CREATE TABLE saved_references (
-                id INTEGER PRIMARY KEY, title TEXT, url TEXT, note TEXT, thumbnail TEXT, tags TEXT
+                id INTEGER PRIMARY KEY, title TEXT, url TEXT, note TEXT, thumbnail TEXT, tags TEXT, created_at TEXT, modified_at TEXT
             );",
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO saved_references VALUES (1, ?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO saved_references (id, title, url, note, thumbnail, tags) VALUES (1, ?1, ?2, ?3, ?4, ?5)",
             params![
                 "Original title",
                 "https://example.com/",

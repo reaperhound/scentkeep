@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListingSortMenu from '$lib/ListingSortMenu.svelte';
+  import { compareByDate, type ListingSort } from '$lib/date-sort';
   import AsyncImage from '$lib/AsyncImage.svelte';
   import NavIcon from '$lib/NavIcon.svelte';
   import type { Fragrance, FragranceAccordIndex } from '$lib/backend';
@@ -25,6 +27,11 @@
   let searchInput = $state<HTMLInputElement>();
   let selected = $state<Criterion[]>([]);
   let limit = $state(PAGE_SIZE);
+  let sort = $state<ListingSort>('default');
+  $effect(() => {
+    sort;
+    limit = PAGE_SIZE;
+  });
 
   const profiles = $derived(entries.map((fragrance) => {
     const notes = new Map<string, string>();
@@ -65,7 +72,7 @@
 
   const matches = $derived(selected.length ? profiles.filter((profile) =>
     selected.every((item) => item.kind === 'note' ? profile.notes.has(item.key) : profile.accords.has(item.key))
-  ).sort((a, b) => a.fragrance.name.localeCompare(b.fragrance.name) || a.fragrance.brand.localeCompare(b.fragrance.brand)) : []);
+  ).sort((a, b) => compareByDate(a.fragrance, b.fragrance, sort) || a.fragrance.name.localeCompare(b.fragrance.name) || a.fragrance.brand.localeCompare(b.fragrance.brand)) : []);
 
   const needsAccords = $derived(selected.some((item) => item.kind === 'accord'));
 
@@ -179,7 +186,12 @@
           <p role="alert">Could not load accords. {accordError}</p>
           <button class="back-button" type="button" onclick={onRetryAccords}>Retry accords</button>
         {:else}
-          <p class="quiet result-count" role="status">{matches.length} {matches.length === 1 ? 'match' : 'matches'}</p>
+          <div class="library-toolbar">
+            <p class="quiet result-count" role="status">{matches.length} {matches.length === 1 ? 'match' : 'matches'}</p>
+            {#if matches.length}
+              <ListingSortMenu label="Sort matching fragrances" bind:value={sort} defaultLabel="Name A–Z" />
+            {/if}
+          </div>
           {#if matches.length}
             <ul class="result-list">
               {#each matches.slice(0, limit) as { fragrance, accords: matchingAccords } (fragrance.id ?? fragrance)}

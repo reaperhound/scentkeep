@@ -1,3 +1,4 @@
+import type { RecordDates } from './date-sort';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { writable } from 'svelte/store';
 
@@ -53,8 +54,8 @@ async function invoke<T>(command: string, args?: Parameters<typeof tauriInvoke>[
   }
 }
 
-export type Fragrance = {
-  id?: number; createdAt?: string; collection: string; name: string; brand: string; year: number;
+export type Fragrance = RecordDates & {
+  id?: number; collection: string; name: string; brand: string; year: number;
   audience: string; concentration: string; description: string; topNotes: string[]; heartNotes: string[];
   baseNotes: string[]; perfumer: string; bottleRating: number | null;
   ratings: { scent: number | null; longevity: number | null; sillage: number | null; bottle: number | null; valueForMoney: number | null };
@@ -62,9 +63,9 @@ export type Fragrance = {
   shelf: 'Collection' | 'Wishlist' | 'Empties'; bottlesOwned: number; bottlesFinished: number; favourite: boolean; priceBought: number | null; currentPrice: number | null;
 };
 
-export type CustomList = { name: string; members: [string, string][] };
+export type CustomList = RecordDates & { name: string; members: [string, string][] };
 export type ListEdit = { action: 'create' | 'delete' } | { action: 'rename'; name: string } | { action: 'member'; id: number; included: boolean };
-export type NoteImage = { name: string; imageUrl: string; parfumoUrl: string; categories: string[]; usageCount: number };
+export type NoteImage = RecordDates & { name: string; imageUrl: string; parfumoUrl: string; categories: string[]; usageCount: number };
 export type NoteUsage = {
   fragrances: { id: number; positions: ('Top' | 'Heart' | 'Base')[] }[];
   pairings: { name: string; fragranceIds: number[] }[];
@@ -92,10 +93,10 @@ export const backend = {
   copyFragranceImage: (id: number) => tauriInvoke<void>('copy_fragrance_image', { id }),
   getFragranceAccords: (fragranceId: number) => invoke<AccordBar[]>('get_fragrance_accords', { fragranceId }),
   listFragranceAccords: () => invoke<FragranceAccordIndex>('list_fragrance_accords'),
-  saveFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<number>('save_fragrance', { fragrance, parfumoNotes }),
-  updateFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<void>('update_fragrance', { fragrance, parfumoNotes }),
+  saveFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<RecordDates & { id: number }>('save_fragrance', { fragrance, parfumoNotes }),
+  updateFragrance: (fragrance: Fragrance, parfumoNotes: ParfumoNote[] = []) => invoke<RecordDates>('update_fragrance', { fragrance, parfumoNotes }),
   changeFragrancePriority: (id: number, priority?: number) =>
-    tauriInvoke<{ priority: number; backupError: string | null }>('change_fragrance_priority', { id, priority }),
+    tauriInvoke<RecordDates & { priority: number; backupError: string | null }>('change_fragrance_priority', { id, priority }),
   deleteFragrance: (id: number) => invoke<void>('delete_fragrance', { id }),
   listNoteImages: () => invoke<NoteImage[]>('list_note_images'),
   getNoteUsage: (name: string) => invoke<NoteUsage>('get_note_usage', { name }),

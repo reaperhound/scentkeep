@@ -257,6 +257,8 @@ struct Snapshot {
     notes_csv: String,
     references: Vec<references::Reference>,
     lists: Vec<lists::CustomList>,
+    #[serde(default)]
+    collection_dates: record_dates::CollectionDates,
 }
 
 pub(super) fn ensure_clock(conn: &Connection) -> Result<(), String> {
@@ -411,6 +413,7 @@ fn reconcile_database(
                     !initial_merge,
                 )?);
                 lists::restore(&tx, &snapshot.lists)?;
+                snapshot.collection_dates.restore(&tx).map_err(|e| e.to_string())?;
                 let stamp = if initial_merge {
                     changed(&tx)?.max(snapshot.updated_at_ms.saturating_add(1))
                 } else {
@@ -446,6 +449,7 @@ fn reconcile_database(
             notes_csv: csv_io::note_csv(&tx)?,
             lists: lists::load(&tx)?,
             references: references::load_references(&tx)?,
+            collection_dates: record_dates::CollectionDates::load(&tx).map_err(|e| e.to_string())?,
         };
         tx.commit().map_err(|e| e.to_string())?;
         let result = put
@@ -910,7 +914,7 @@ mod tests {
             None,
         )
         .unwrap();
-        first.execute_batch("INSERT INTO custom_lists VALUES ('Summer'), ('Empty'); INSERT INTO list_members SELECT 'Summer',id FROM fragrances").unwrap();
+        first.execute_batch("INSERT INTO custom_lists (name) VALUES ('Summer'), ('Empty'); INSERT INTO list_members SELECT 'Summer',id FROM fragrances").unwrap();
         let sync = |db: &mut Connection, config: &mut WebdavBackup| {
             reconcile_database(db, &base, config, "test")
                 .unwrap()
@@ -925,15 +929,22 @@ mod tests {
             .unwrap();
         assert!(!sync(&mut second, &mut b));
         assert!(sync(&mut first, &mut a));
-        assert_eq!(
-            memberships(&first),
-            serde_json::json!([{"name":"Empty","members":[]}])
-        );
+        assert_eq!(memberships(&first), memberships(&second));
+        let remaining = memberships(&first);
+        assert_eq!(remaining.as_array().unwrap().len(), 1);
+        assert_eq!(remaining[0]["name"], "Empty");
+        assert_eq!(remaining[0]["members"], serde_json::json!([]));
         let fragrance = load_fragrances(&first).unwrap().pop().unwrap();
         write_fragrance_priority(&first, fragrance.id.unwrap(), None).unwrap();
         assert!(!sync(&mut first, &mut a));
         assert!(sync(&mut second, &mut b));
-        assert_eq!(load_fragrances(&second).unwrap()[0].priority, Some(1));
+        let updated = load_fragrances(&first).unwrap().pop().unwrap();
+        let restored = load_fragrances(&second).unwrap().pop().unwrap();
+        assert_eq!(restored.priority, Some(1));
+        assert_eq!(updated.dates.created_at, fragrance.dates.created_at);
+        assert_eq!(restored.dates.created_at, updated.dates.created_at);
+        assert!(updated.dates.modified_at.is_some());
+        assert_eq!(restored.dates.modified_at, updated.dates.modified_at);
         assert!(!sync(&mut first, &mut a));
         assert_eq!(changed(&first).unwrap(), changed(&second).unwrap());
         server.join().unwrap();

@@ -11,14 +11,17 @@ mod lists;
 mod note_categories;
 mod note_usage;
 mod parfumo;
+mod record_dates;
 mod references;
+
+use record_dates::RecordDates;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Fragrance {
     id: Option<i64>,
-    #[serde(default)]
-    created_at: String,
+    #[serde(flatten)]
+    dates: RecordDates,
     collection: String,
     name: String,
     brand: String,
@@ -202,6 +205,7 @@ fn initialize_database(mut conn: Connection) -> Result<Connection, String> {
         }
     }
     ensure_fragrance_notes_schema(&mut conn)?;
+    record_dates::migrate(&mut conn).map_err(|error| error.to_string())?;
     backup::ensure_clock(&conn)?;
     Ok(conn)
 }
@@ -441,12 +445,19 @@ fn ensure_unique_fragrance(
     Ok(())
 }
 
+#[derive(Serialize)]
+struct SavedFragrance {
+    id: i64,
+    #[serde(flatten)]
+    dates: RecordDates,
+}
+
 #[tauri::command]
 async fn save_fragrance(
     app: tauri::AppHandle,
     fragrance: Fragrance,
     parfumo_notes: Option<Vec<parfumo::ParfumoNote>>,
-) -> Result<i64, String> {
+) -> Result<SavedFragrance, String> {
     validate_fragrance(&fragrance)?;
     let mut parfumo_notes = parfumo_notes.unwrap_or_default();
     parfumo::enrich_saved_fragrance_notes(&app, &fragrance, &mut parfumo_notes).await?;
@@ -465,9 +476,10 @@ async fn save_fragrance(
         ],
         &parfumo_notes,
     )?;
+    let dates = record_dates::for_fragrance(&transaction, id)?;
     transaction.commit().map_err(|e| e.to_string())?;
     backup::after_change(&app)?;
-    Ok(id)
+    Ok(SavedFragrance { id, dates })
 }
 
 fn insert_fragrance(conn: &Connection, fragrance: &Fragrance) -> Result<i64, String> {
@@ -498,7 +510,7 @@ async fn update_fragrance(
     app: tauri::AppHandle,
     fragrance: Fragrance,
     parfumo_notes: Option<Vec<parfumo::ParfumoNote>>,
-) -> Result<(), String> {
+) -> Result<RecordDates, String> {
     validate_fragrance(&fragrance)?;
     let id = fragrance.id.ok_or("Missing fragrance ID")?;
     let mut parfumo_notes = parfumo_notes.unwrap_or_default();
@@ -537,8 +549,10 @@ async fn update_fragrance(
         ],
         &parfumo_notes,
     )?;
+    let dates = record_dates::for_fragrance(&transaction, id)?;
     transaction.commit().map_err(|e| e.to_string())?;
-    backup::after_change(&app)
+    backup::after_change(&app)?;
+    Ok(dates)
 }
 
 #[tauri::command]
@@ -547,9 +561,16 @@ fn change_fragrance_priority(
     id: i64,
     priority: Option<u32>,
 ) -> Result<PriorityUpdate, String> {
-    let priority = write_fragrance_priority(&database(&app)?, id, priority)?;
+    let mut conn = database(&app)?;
+    let transaction = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    let priority = write_fragrance_priority(&transaction, id, priority)?;
+    let dates = record_dates::for_fragrance(&transaction, id)?;
+    transaction.commit().map_err(|error| error.to_string())?;
     Ok(PriorityUpdate {
         priority,
+        dates,
         backup_error: backup::after_change(&app).err(),
     })
 }
@@ -558,6 +579,8 @@ fn change_fragrance_priority(
 #[serde(rename_all = "camelCase")]
 struct PriorityUpdate {
     priority: u32,
+    #[serde(flatten)]
+    dates: RecordDates,
     backup_error: Option<String>,
 }
 
@@ -625,14 +648,14 @@ fn load_fragrances(conn: &Connection) -> Result<Vec<Fragrance>, String> {
             note_layers.entry(id).or_default()[index].push(name);
         }
     }
-    let mut statement = conn.prepare("SELECT id, collection, name, brand, year, audience, description, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings, created_at, priority FROM fragrances ORDER BY id DESC").map_err(|e| e.to_string())?;
+    let mut statement = conn.prepare("SELECT id, collection, name, brand, year, audience, description, perfumer, bottle_rating, rating_count, image_url, shelf, bottles_owned, bottles_finished, favourite, price_bought, current_price, concentration, ratings, priority, created_at, modified_at FROM fragrances ORDER BY id DESC").map_err(|e| e.to_string())?;
     let rows = statement
         .query_map([], |row| {
             let id = row.get::<_, i64>(0)?;
             let layers = note_layers.remove(&id).unwrap_or_default();
             Ok(Fragrance {
                 id: Some(id),
-                created_at: row.get(19)?,
+                dates: RecordDates::read(row, 20)?,
                 collection: row.get(1)?,
                 name: row.get(2)?,
                 brand: row.get(3)?,
@@ -647,7 +670,7 @@ fn load_fragrances(conn: &Connection) -> Result<Vec<Fragrance>, String> {
                 bottle_rating: row.get(8)?,
                 ratings: serde_json::from_str(&row.get::<_, String>(18)?).unwrap_or_default(),
                 rating_count: row.get(9)?,
-                priority: Some(row.get(20)?),
+                priority: Some(row.get(19)?),
                 image_url: row.get(10)?,
                 shelf: row.get(11)?,
                 bottles_owned: row.get(12)?,
@@ -665,6 +688,8 @@ fn load_fragrances(conn: &Connection) -> Result<Vec<Fragrance>, String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NoteImage {
+    #[serde(flatten)]
+    dates: RecordDates,
     name: String,
     image_url: String,
     parfumo_url: String,
@@ -688,7 +713,7 @@ fn load_note_images(conn: &Connection) -> Result<Vec<NoteImage>, String> {
     let mut statement = conn
         .prepare(
             "SELECT ni.name, ni.image_data_url, ni.parfumo_url, ni.categories,
-                    COUNT(DISTINCT fn.fragrance_id)
+                    COUNT(DISTINCT fn.fragrance_id), ni.created_at, ni.modified_at
              FROM note_images ni
              LEFT JOIN fragrance_notes fn ON fn.note_name = ni.name
              GROUP BY ni.name, ni.image_data_url, ni.parfumo_url, ni.categories",
@@ -702,6 +727,7 @@ fn load_note_images(conn: &Connection) -> Result<Vec<NoteImage>, String> {
                 parfumo_url: row.get(2)?,
                 categories: serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default(),
                 usage_count: row.get(4)?,
+                dates: RecordDates::read(row, 5)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -712,7 +738,7 @@ fn load_note_images(conn: &Connection) -> Result<Vec<NoteImage>, String> {
 pub(crate) fn load_note_image(conn: &Connection, name: &str) -> Result<NoteImage, String> {
     conn.query_row(
         "SELECT ni.name, ni.image_data_url, ni.parfumo_url, ni.categories,
-                COUNT(DISTINCT fn.fragrance_id)
+                COUNT(DISTINCT fn.fragrance_id), ni.created_at, ni.modified_at
          FROM note_images ni
          LEFT JOIN fragrance_notes fn ON fn.note_name = ni.name
          WHERE ni.name = ?1
@@ -725,6 +751,7 @@ pub(crate) fn load_note_image(conn: &Connection, name: &str) -> Result<NoteImage
                 parfumo_url: row.get(2)?,
                 categories: serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default(),
                 usage_count: row.get(4)?,
+                dates: RecordDates::read(row, 5)?,
             })
         },
     )
@@ -1114,7 +1141,7 @@ mod tests {
     fn note_usage_counts_each_fragrance_once() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("CREATE TABLE fragrances (id INTEGER PRIMARY KEY, top_notes TEXT, heart_notes TEXT, base_notes TEXT);
-            CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]');
+            CREATE TABLE note_images (name TEXT PRIMARY KEY COLLATE NOCASE, image_data_url TEXT NOT NULL, parfumo_url TEXT NOT NULL DEFAULT '', categories TEXT NOT NULL DEFAULT '[]', created_at TEXT, modified_at TEXT);
             CREATE TABLE fragrance_notes (fragrance_id INTEGER NOT NULL, note_name TEXT NOT NULL COLLATE NOCASE, layer TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (fragrance_id, layer, position));
             INSERT INTO fragrances VALUES (1, '[\"Rose\",\"rose\"]', '[\"ROSE\"]', '[]');
             INSERT INTO fragrances VALUES (2, '[\"Rose\"]', '[]', '[]');
@@ -1178,7 +1205,7 @@ mod tests {
         .unwrap();
         let mut fragrance = Fragrance {
             id: None,
-            created_at: String::new(),
+            dates: RecordDates::default(),
             collection: String::new(),
             name: " rose garden ".into(),
             brand: "MAISON SCENT".into(),

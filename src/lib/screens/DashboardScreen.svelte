@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListingSortMenu from '$lib/ListingSortMenu.svelte';
+  import { compareByDate, type ListingSort } from '$lib/date-sort';
   import AsyncImage from '$lib/AsyncImage.svelte';
   import type { Fragrance, FragranceAccordIndex, NoteImage } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
@@ -25,6 +27,9 @@
   const owned = $derived(entries.filter((item) => item.shelf === 'Collection'));
   let expandedAccord = $state('');
   let showAllAccords = $state(false);
+  let accordFragranceSort = $state<ListingSort>('default');
+  let noteSort = $state<ListingSort>('default');
+  let fragranceSort = $state<ListingSort>('last-created');
   const accordRanking = $derived.by(() => {
     const groups = new Map<string, { key: string; label: string; fragrances: Fragrance[] }>();
     for (const item of owned) {
@@ -55,10 +60,10 @@
     }
     return noteImages.filter(({ name }) => !ownedNotes.has(noteKey(name)))
       .map((note) => ({ ...note, wishlistCount: wishlistNotes.get(noteKey(note.name)) ?? 0 }))
-      .sort((a, b) => b.wishlistCount - a.wishlistCount || b.usageCount - a.usageCount || a.name.localeCompare(b.name))
+      .sort((a, b) => compareByDate(a, b, noteSort) || b.wishlistCount - a.wishlistCount || b.usageCount - a.usageCount || a.name.localeCompare(b.name))
       .slice(0, 6);
   });
-  const recent = $derived([...entries].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || (b.id ?? 0) - (a.id ?? 0)).slice(0, 5));
+  const recent = $derived([...entries].sort((a, b) => compareByDate(a, b, fragranceSort)).slice(0, 5));
   const brands = $derived.by(() => {
     const groups = new Map<string, { name: string; count: number }>();
     for (const item of entries) {
@@ -124,8 +129,11 @@
                   <span class="accord-track" aria-hidden="true"><span style:width={`${fragrances.length / owned.length * 100}%`}></span></span>
                 </button>
                 {#if expandedAccord === key}
+                  <div class="accord-fragrance-sort">
+                    <ListingSortMenu label="Sort fragrances with this accord" bind:value={accordFragranceSort} defaultLabel="Default order" />
+                  </div>
                   <ul class="accord-fragrances" aria-label={`Owned fragrances with ${label}`}>
-                    {#each fragrances as item (item.id ?? item)}
+                    {#each [...fragrances].sort((a, b) => compareByDate(a, b, accordFragranceSort)) as item (item.id ?? item)}
                       <li><button type="button" onclick={() => onOpen(item)}>{item.name}{#if item.brand}<small>{item.brand}</small>{/if}</button></li>
                     {/each}
                   </ul>
@@ -150,7 +158,8 @@
         {:else if !suggestedNotes.length}
           <p class="section-description">Every note in your library appears in at least one owned fragrance.</p>
         {:else}
-          <p class="section-description">Missing from your recorded Collection notes, with Wishlist notes first.</p>
+          <p class="section-description">Missing from your recorded Collection notes.</p>
+          <ListingSortMenu label="Sort notes to explore" bind:value={noteSort} defaultLabel="Wishlist notes first" />
           <ul class="note-suggestions-list">
             {#each suggestedNotes as note (note.name)}
               <li>
@@ -168,10 +177,11 @@
     <div class="dashboard-columns">
       <section class="dashboard-pane glass-panel" aria-labelledby="recent-title">
         <div class="section-heading">
-          <h2 id="recent-title">Recently added</h2>
+          <h2 id="recent-title">{fragranceSort === 'last-created' ? 'Recently added' : 'Fragrances'}</h2>
           <button class="section-link" onclick={() => onShelf('Collection')}>View collection <NavIcon name="forward" size={16} /></button>
         </div>
         {#if recent.length}
+          <ListingSortMenu label="Sort dashboard fragrances" bind:value={fragranceSort} />
           <div class="recent-list">
             {#each recent as item (item.id ?? item)}
               <button class="recent-fragrance" onclick={() => onOpen(item)}>
@@ -335,6 +345,7 @@
   .accord-row[aria-expanded='true'] > :global(svg) { transform: rotate(90deg); }
   .accord-track { grid-column: 1 / -1; height: 4px; overflow: clip; border-radius: var(--radius-pill); background: var(--color-rule); }
   .accord-track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-accent); }
+  .accord-fragrance-sort { margin: var(--space-xs); }
   .accord-fragrances { max-height: 14rem; margin-inline: var(--space-xs); padding-inline-start: var(--space-sm); overflow-y: auto; border-inline-start: 1px solid var(--color-rule); }
   .accord-fragrances button { width: 100%; min-height: 44px; padding: var(--space-2xs); border: 0; background: transparent; text-align: start; overflow-wrap: anywhere; }
   .accord-fragrances button:hover { text-decoration: underline; }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListingSortMenu from '$lib/ListingSortMenu.svelte';
+  import { compareByDate, type ListingSort } from '$lib/date-sort';
   import { onMount, tick } from 'svelte';
   import { backend, type CustomList, type Fragrance, type ListEdit } from '$lib/backend';
   import AsyncImage from '$lib/AsyncImage.svelte';
@@ -15,6 +17,9 @@
   let error = $state('');
   let editing = $state(false);
   let search = $state('');
+  let listSort = $state<ListingSort>('default');
+  let fragranceSort = $state<ListingSort>('default');
+  const visibleLists = $derived([...lists].sort((a, b) => compareByDate(a, b, listSort)));
   let dialog: HTMLDialogElement;
   let nameInput = $state<HTMLInputElement>();
   let dialogAction = $state<'create' | 'rename' | 'delete'>('create');
@@ -29,7 +34,7 @@
   const visible = $derived(entries.filter(entry =>
     (editing || memberKeys.has(JSON.stringify([entry.name, entry.brand]))) &&
     (!term || (entry.name + ' ' + entry.brand).toLocaleLowerCase().includes(term))
-  ));
+  ).sort((a, b) => compareByDate(a, b, fragranceSort)));
 
   function coverImages(list: CustomList) {
     const images: string[] = [];
@@ -130,8 +135,11 @@
       <div class="empty-art" aria-hidden="true"><span><NavIcon name="library" size={68} /></span></div>
     </section>
   {:else if !current}
+    <div class="library-toolbar">
+      <ListingSortMenu label="Sort custom lists" bind:value={listSort} defaultLabel="Name A–Z" />
+    </div>
     <ul class="list-index" aria-label="Your lists">
-      {#each lists as list (list.name)}
+      {#each visibleLists as list (list.name)}
         {@const images = coverImages(list)}
         <li><button class="glass-panel index-card" onclick={() => openList(list.name)}>
           <span class="cover" aria-hidden="true">
@@ -149,6 +157,7 @@
     {#if editing || current.members.length}
       <div class="library-toolbar list-toolbar">
         <label class="search-box"><NavIcon name="search" size={18} /><input type="search" aria-label="Search fragrances" placeholder="Search fragrances or brands" bind:value={search} /></label>
+        <ListingSortMenu label="Sort fragrances in list" bind:value={fragranceSort} defaultLabel="Default order" />
         {#if editing}
           <div class="list-actions">
             <button class="back-button" disabled={busy} onclick={() => showDialog('rename')}><NavIcon name="edit" size={16} />Rename</button>

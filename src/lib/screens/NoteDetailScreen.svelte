@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListingSortMenu from '$lib/ListingSortMenu.svelte';
+  import { compareByDate, type ListingSort } from '$lib/date-sort';
   import AsyncImage from '$lib/AsyncImage.svelte';
   import type { Fragrance, NoteImage, NoteUsage } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
@@ -17,11 +19,15 @@
     onOpenFragrance: (fragrance: Fragrance) => void;
   } = $props();
 
+  let sort = $state<ListingSort>('default');
   const id = $props.id();
   const entriesById = $derived(new Map(entries.map((fragrance) => [fragrance.id, fragrance])));
   const positionsById = $derived(new Map(usage?.fragrances.map(({ id, positions }) => [id, positions])));
   const activePairing = $derived(usage?.pairings.find(({ name }) => name === pairing));
-  const visibleFragranceIds = $derived(activePairing?.fragranceIds ?? usage?.fragrances.map(({ id }) => id) ?? []);
+  const visibleFragranceIds = $derived(
+    [...(activePairing?.fragranceIds ?? usage?.fragrances.map(({ id }) => id) ?? [])]
+      .sort((a, b) => compareByDate(entriesById.get(a) ?? {}, entriesById.get(b) ?? {}, sort))
+  );
 
   function fragranceCount(count: number) {
     return `${count} ${count === 1 ? 'fragrance' : 'fragrances'}`;
@@ -97,6 +103,9 @@
             {#if activePairing}
               <button class="clear-pairing" type="button" onclick={clearPairing}>Clear filter</button>
             {/if}
+          </div>
+          <div class="library-toolbar">
+            <ListingSortMenu label="Sort fragrances with this note" bind:value={sort} defaultLabel="Default order" />
           </div>
           <ul class="fragrance-grid note-fragrance-grid">
             {#each visibleFragranceIds as fragranceId (fragranceId)}
@@ -211,7 +220,6 @@
     margin: 0;
     padding-inline: 0;
   }
-  .filter-status.filtered + .note-fragrance-grid { margin-top: var(--space-xs); }
   .note-fragrance-grid h3 { font: 700 var(--text-md)/1.2 var(--font-display); }
   .note-fragrance-grid .fragrance-footer {
     flex-wrap: wrap;

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListingSortMenu from '$lib/ListingSortMenu.svelte';
+  import { compareByDate, type ListingSort } from '$lib/date-sort';
   import { onMount, tick } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
@@ -13,6 +15,7 @@
   const id = $props.id();
   let entries = $state<Reference[]>([]);
   let search = $state('');
+  let sort = $state<ListingSort>('last-created');
   let selectedTag = $state('');
   let loading = $state(true);
   let loadError = $state('');
@@ -35,7 +38,7 @@
     if (selectedTag && !entry.tags.some((tag) => normalize(tag) === selectedTag)) return false;
     const text = normalize([entry.title, entry.url, entry.note, ...entry.tags].join(' '));
     return search.trim().toLowerCase().split(/\s+/).every((term) => text.includes(term));
-  }));
+  }).sort((a, b) => compareByDate(a, b, sort)));
   let preview = $derived(draft.uploadedImage || webUrl(draft.imageUrl)?.href || '');
 
   onMount(() => { void load(); });
@@ -209,6 +212,7 @@
           ]} />
         </div>
       {/if}
+      <ListingSortMenu label="Sort references" bind:value={sort} />
       <span class="result-count" role="status">{visible.length} {visible.length === 1 ? 'reference' : 'references'}</span>
     </div>
 

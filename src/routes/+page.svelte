@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { compareByDate, type ListingSort } from '$lib/date-sort';
   import { onMount, tick } from 'svelte';
   import { installButtonSounds } from '$lib/buttonSounds';
   import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -277,6 +278,7 @@
   const notesNeedingReview = $derived(new Set(noteImages
     .filter((note) => needsAccordNormalization(note.categories))
     .map((note) => note.name)));
+  let noteSort = $state<ListingSort>('default');
   const visibleNotes = $derived.by(() => {
     const query = noteSearch.trim().toLocaleLowerCase();
     const matching = allNotes.filter((note) => {
@@ -285,7 +287,14 @@
       return name.includes(query) ||
         noteImagesByName.get(name)?.categories.some((category) => category.toLocaleLowerCase().includes(query));
     });
-    return matching.sort((a, b) => Number(notesNeedingReview.has(b)) - Number(notesNeedingReview.has(a)));
+    if (noteSort === 'default') {
+      return matching.sort((a, b) => Number(notesNeedingReview.has(b)) - Number(notesNeedingReview.has(a)));
+    }
+    return matching.sort((a, b) => compareByDate(
+      noteImagesByName.get(a.toLocaleLowerCase()) ?? {},
+      noteImagesByName.get(b.toLocaleLowerCase()) ?? {},
+      noteSort
+    ));
   });
   const selectedFragrance = $derived(entries.find((item) => item.id === selectedId));
   const notePageCount = $derived(Math.max(1, Math.ceil(visibleNotes.length / LIST_PAGE_SIZE)));
@@ -295,6 +304,7 @@
   $effect(() => {
     noteSearch;
     notesNeedReviewOnly;
+    noteSort;
     notePage = 1;
   });
 
@@ -508,9 +518,9 @@
     const previous = priorityChanges.get(id);
     const change = (async () => {
       await previous?.catch(() => {});
-      const saved = await backend.changeFragrancePriority(id, priority);
-      entries = entries.map((item) => item.id === id ? { ...item, priority: saved.priority } : item);
-      return saved.backupError;
+      const { backupError, ...updated } = await backend.changeFragrancePriority(id, priority);
+      entries = entries.map((item) => item.id === id ? { ...item, ...updated } : item);
+      return backupError;
     })();
     priorityChanges.set(id, change);
     try {
@@ -519,13 +529,10 @@
       if (priorityChanges.get(id) === change) priorityChanges.delete(id);
     }
   }
-  function normalizedFragrance(item: Fragrance, id: number) {
+  function normalizedFragrance(item: Fragrance) {
     const normalizeNotes = (notes: string[]) => notes.map((note) => note.trim()).filter(Boolean);
     return {
       ...item,
-      id,
-      // Match SQLite's UTC timestamp format so new entries sort correctly before a reload.
-      createdAt: item.createdAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
       collection: item.collection.trim(),
       name: item.name.trim(),
       brand: item.brand.trim(),
@@ -945,8 +952,8 @@
     const current = entries.find((entry) => entry.id === item.id);
     if (!current) throw new Error('This fragrance is no longer in your collection.');
     const updated = { ...current, imageUrl };
-    await backend.updateFragrance(updated);
-    updateFragranceLocally(updated);
+    const dates = await backend.updateFragrance(updated);
+    updateFragranceLocally({ ...updated, ...dates });
     error = '';
     success = `Picture updated for ${current.name}.`;
   }
@@ -971,10 +978,10 @@
     try {
       fragrance.bottleRating = overallRating(fragrance.ratings) ?? fragrance.bottleRating;
       const wasEditing = fragrance.id !== undefined;
-      const id = fragrance.id === undefined
+      const saved = fragrance.id === undefined
         ? await backend.saveFragrance(fragrance, importedFragranceNotes)
-        : (await backend.updateFragrance(fragrance, importedFragranceNotes), fragrance.id);
-      updateFragranceLocally(normalizedFragrance(fragrance, id));
+        : await backend.updateFragrance(fragrance, importedFragranceNotes);
+      updateFragranceLocally(normalizedFragrance({ ...fragrance, ...saved }));
       const savedShelf = fragrance.shelf; fragrance = blank(); activeShelf = savedShelf;
       view = 'library'; success = wasEditing ? 'Fragrance updated.' : 'Fragrance saved to your collection.';
       importedFragranceNotes = [];
@@ -1128,7 +1135,7 @@
         notes={allNotes} {visibleNotes} {pagedNotes} notesByName={noteImagesByName}
         {notesNeedingReview} bind:notesNeedReviewOnly
         page={currentNotePage} pageCount={notePageCount} pageSize={LIST_PAGE_SIZE}
-        bind:search={noteSearch} bind:newNoteName results={parfumoNotes}
+        bind:search={noteSearch} bind:sort={noteSort} bind:newNoteName results={parfumoNotes}
         bind:resultsOpen={parfumoResultsOpen} bind:highlightedResult={highlightedParfumoIndex}
         searching={searchingParfumoNotes} searchError={parfumoNoteError} savingResult={savingParfumoNote} status={parfumoStatus}
         bind:editingNote bind:editedNoteName savingImage={savingNoteImage} bind:imageDrafts={noteImageDrafts}
