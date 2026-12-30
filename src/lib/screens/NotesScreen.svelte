@@ -3,117 +3,48 @@
   import type { ListingSort } from '$lib/date-sort';
   import { tick } from 'svelte';
   import AsyncImage from '$lib/AsyncImage.svelte';
-  import { backend, type CategorySuggestion, type CsvImportReport, type NoteImage, type NoteMetadataProgress, type ParfumoNote, type ParfumoStatus } from '$lib/backend';
+  import type { CsvImportReport, NoteImage, NoteMetadataProgress, ParfumoNote, ParfumoStatus } from '$lib/backend';
   import NavIcon from '$lib/NavIcon.svelte';
+  import NoteEditDialog from './NoteEditDialog.svelte';
 
   let {
     notes, visibleNotes, pagedNotes, notesByName, page, pageCount, pageSize,
     notesNeedingReview, notesNeedReviewOnly = $bindable(),
     search = $bindable(), sort = $bindable(), newNoteName = $bindable(), results, resultsOpen = $bindable(),
     highlightedResult = $bindable(), searching, searchError, savingResult, status,
-    editingNote = $bindable(), editedNoteName = $bindable(), savingImage,
-    imageDrafts = $bindable(), editingCategories = $bindable(), categoryDraft = $bindable(),
     refreshingMetadata, metadataProgress, success, error, csvReport, csvBusy, listElement = $bindable(),
     onImport, onExport, onCreate, onResultKeydown, onSelectResult, onRefreshMetadata,
-    onStartFragrance, onRename, onDelete, onSaveCategories, onSetImage, onRemoveImage, onChangePage, onOpenNote
+    onStartFragrance, onRename, onDelete, onSaveCategories, onSetImage, onRemoveImage, onChangePage, onOpenNote, onSaved
   }: {
     notes: string[]; visibleNotes: string[]; pagedNotes: string[]; notesByName: Map<string, NoteImage>;
     notesNeedingReview: Set<string>; notesNeedReviewOnly: boolean;
     page: number; pageCount: number; pageSize: number; search: string; sort: ListingSort; newNoteName: string;
     results: ParfumoNote[]; resultsOpen: boolean; highlightedResult: number; searching: boolean;
     searchError: string; savingResult: boolean; status: ParfumoStatus | null;
-    editingNote: string; editedNoteName: string; savingImage: string; imageDrafts: Record<string, string>;
-    editingCategories: string; categoryDraft: string; refreshingMetadata: 'missing' | 'existing' | null; success: string; error: string;
+    refreshingMetadata: 'missing' | 'existing' | null; success: string; error: string;
     metadataProgress: NoteMetadataProgress | null;
     csvReport: { kind: 'fragrances' | 'notes'; result: CsvImportReport } | null; csvBusy: boolean;
     listElement: HTMLDivElement | undefined; onImport: (event: Event) => void; onExport: () => void;
     onCreate: () => void; onResultKeydown: (event: KeyboardEvent) => void; onSelectResult: (note: ParfumoNote) => void;
-    onRefreshMetadata: (scope: 'missing' | 'existing') => void; onStartFragrance: () => void; onRename: (note: string) => void;
-    onDelete: (note: string) => void; onSaveCategories: (note: string) => void; onSetImage: (note: string) => void;
-    onRemoveImage: (note: string) => void; onChangePage: (page: number) => void; onOpenNote: (note: string) => void;
+    onRefreshMetadata: (scope: 'missing' | 'existing') => void; onStartFragrance: () => void; onRename: (note: string, name: string) => Promise<NoteImage>;
+    onDelete: (note: string) => void; onSaveCategories: (note: string, draft: string) => Promise<NoteImage>;
+    onSetImage: (note: string, url: string) => Promise<NoteImage>;
+    onRemoveImage: (note: string) => Promise<NoteImage>; onChangePage: (page: number) => void; onOpenNote: (note: string) => void; onSaved: (name: string) => void;
   } = $props();
   let fileInput = $state<HTMLInputElement>();
-  let categoryInput = $state<HTMLInputElement>();
-  let categoryCaret = $state(0);
-  let categoryHasFocus = $state(false);
-  let categorySuggestionsOpen = $state(false);
-  let categorySuggestions = $state<CategorySuggestion[]>([]);
-  let highlightedCategoryIndex = $state(-1);
-  const showCategorySuggestions = $derived(categorySuggestionsOpen && categorySuggestions.length > 0);
-  const categorySuggestionsId = $props.id();
+  let editor = $state<{ name: string; info: NoteImage | undefined; needsReview: boolean } | null>(null);
 
-  $effect(() => {
-    if (!editingCategories || !categoryHasFocus) return;
-    const note = editingCategories;
-    const draft = categoryDraft;
-    const caret = categoryCaret;
-    categorySuggestions = [];
-    highlightedCategoryIndex = -1;
-    let current = true;
-    const timer = setTimeout(async () => {
-      try {
-        const suggestions = await backend.suggestNoteCategories(note, draft, caret);
-        if (current) categorySuggestions = suggestions;
-      } catch {
-        // The field still accepts manual input if suggestions cannot be loaded.
-      }
-    }, 80);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  });
-
-  function closeCategorySuggestions() {
-    categorySuggestionsOpen = false;
-    highlightedCategoryIndex = -1;
+  function openEditor(event: MouseEvent, name: string, info: NoteImage | undefined, needsReview: boolean) {
+    (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+    editor = { name, info, needsReview };
   }
 
-  function trackCategory(input: HTMLInputElement, open = false) {
-    const caret = input.selectionStart ?? input.value.length;
-    if (open || caret !== categoryCaret) {
-      categoryCaret = caret;
-      categorySuggestionsOpen = true;
-      highlightedCategoryIndex = -1;
-    }
-  }
-
-  async function editCategories(note: string, categories: string[]) {
-    closeCategorySuggestions();
-    editingCategories = note;
-    categoryDraft = categories.join(', ');
+  async function closeEditor(name: string, saved = false) {
+    editor = null;
+    if (saved) onSaved(name);
     await tick();
-    categoryInput?.setSelectionRange(categoryDraft.length, categoryDraft.length);
-    categoryInput?.focus();
-  }
-
-  async function selectCategory(suggestion: CategorySuggestion) {
-    categoryDraft = suggestion.draft;
-    categoryCaret = suggestion.caret;
-    closeCategorySuggestions();
-    await tick();
-    categoryInput?.setSelectionRange(suggestion.caret, suggestion.caret);
-  }
-
-  function handleCategoryKeydown(event: KeyboardEvent) {
-    if (event.isComposing) return;
-    const count = categorySuggestions.length;
-    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && count) {
-      event.preventDefault();
-      categorySuggestionsOpen = true;
-      highlightedCategoryIndex = event.key === 'ArrowDown'
-        ? (highlightedCategoryIndex + 1) % count
-        : highlightedCategoryIndex <= 0 ? count - 1 : highlightedCategoryIndex - 1;
-    } else if (event.key === 'Enter' && showCategorySuggestions) {
-      const category = categorySuggestions[highlightedCategoryIndex];
-      if (category) {
-        event.preventDefault();
-        void selectCategory(category);
-      }
-    } else if (event.key === 'Escape' && categorySuggestionsOpen) {
-      event.preventDefault();
-      closeCategorySuggestions();
-    }
+    const trigger = document.getElementById(`note-actions-${encodeURIComponent(name)}`);
+    (trigger ?? listElement)?.focus({ preventScroll: true });
   }
 
   function dismissNoteMenus(event: MouseEvent) {
@@ -207,33 +138,21 @@
         {@const usageCount = info?.usageCount ?? 0}
         {@const categories = info?.categories ?? []}
         {@const needsReview = notesNeedingReview.has(note)}
-        {@const imageDraft = imageDrafts[note] ?? ''}
-        {@const imageFieldId = `${categorySuggestionsId}-image-${encodeURIComponent(note)}`}
         <article class="note-card">
           {#if needsReview}<span class="accord-review-tag">Needs review</span>{/if}
           <details class="note-menu">
-            <summary aria-label={`Actions for ${note}`}><NavIcon name="more" size={18} /></summary>
+            <summary id={`note-actions-${encodeURIComponent(note)}`} aria-label={`Actions for ${note}`}><NavIcon name="more" size={18} /></summary>
             <div class="note-menu-panel">
-              <div class="note-actions">
-                {#if info?.parfumoUrl}<a class="source-action" href={info.parfumoUrl} target="_blank" rel="noreferrer">View on Parfumo <NavIcon name="external" size={14} /></a>{/if}
-                <button type="button" aria-expanded={editingNote === note} onclick={() => { editingCategories = ''; editingNote = editingNote === note ? '' : note; editedNoteName = note; }}>Rename</button>
-                <button type="button" aria-expanded={editingCategories === note} onclick={() => { if (editingCategories === note) editingCategories = ''; else { editingNote = ''; void editCategories(note, info?.categories ?? []); } }}>Edit categories</button>
-                <button type="button" onclick={() => document.getElementById(imageFieldId)?.focus()}>Image link</button>
-              </div>
-              {#if editingNote === note}
-                <form class="rename-note-form" onsubmit={(event) => { event.preventDefault(); onRename(note); }}><input class="text-input" aria-label={`Rename ${note}`} bind:value={editedNoteName} /><button type="submit" disabled={!editedNoteName.trim()}>Save</button><button type="button" onclick={() => editingNote = ''}>Cancel</button></form>
+              <button type="button" aria-haspopup="dialog" onclick={(event) => openEditor(event, note, info, needsReview)}>
+                <NavIcon name="edit" size={17} />Edit note
+              </button>
+              {#if info?.parfumoUrl}
+                <a href={info.parfumoUrl} target="_blank" rel="noreferrer"><NavIcon name="external" size={17} />View on Parfumo</a>
               {/if}
-              {#if editingCategories === note}
-                <form class="note-category-form" onsubmit={(event) => { event.preventDefault(); onSaveCategories(note); }}>
-                  <label for={`${categorySuggestionsId}-field`}>Categories, separated by commas</label>
-                  {#if needsReview}<p class="review-edit-hint">Use standard categories such as Citrus, Woody, or Musky.</p>{/if}
-                  <div class="note-input-wrap"><input class="text-input" id={`${categorySuggestionsId}-field`} role="combobox" aria-autocomplete="list" aria-expanded={showCategorySuggestions} aria-controls={showCategorySuggestions ? categorySuggestionsId : undefined} aria-activedescendant={showCategorySuggestions && categorySuggestions[highlightedCategoryIndex] ? `${categorySuggestionsId}-${highlightedCategoryIndex}` : undefined} autocomplete="off" bind:this={categoryInput} bind:value={categoryDraft} placeholder="Fruits, Green notes" onfocus={(event) => { categoryHasFocus = true; trackCategory(event.currentTarget, true); }} oninput={(event) => trackCategory(event.currentTarget, true)} onclick={(event) => trackCategory(event.currentTarget, true)} onselect={(event) => trackCategory(event.currentTarget)} onkeyup={(event) => trackCategory(event.currentTarget)} onblur={() => { categoryHasFocus = false; closeCategorySuggestions(); }} onkeydown={handleCategoryKeydown} />
-                    {#if showCategorySuggestions}<div id={categorySuggestionsId} class="note-suggestions" role="listbox" aria-label="Saved categories">{#each categorySuggestions as category, index (category.label)}<button type="button" id={`${categorySuggestionsId}-${index}`} role="option" aria-selected={highlightedCategoryIndex === index} class:highlighted={highlightedCategoryIndex === index} tabindex="-1" onpointerdown={(event) => event.preventDefault()} onclick={() => selectCategory(category)}>{category.label}</button>{/each}</div>{/if}</div>
-                  <div><button type="submit">Save categories</button><button type="button" onclick={() => editingCategories = ''}>Cancel</button></div>
-                </form>
-              {/if}
-              <form class="image-link-form" aria-busy={savingImage === note} onsubmit={(event) => { event.preventDefault(); onSetImage(note); }}><label for={imageFieldId}>Image link</label><div class="image-link-field"><input id={imageFieldId} type="url" placeholder={info?.imageUrl || 'https://example.com/note.jpg'} value={imageDraft} disabled={savingImage === note} oninput={(event) => imageDrafts[note] = event.currentTarget.value} /><button type="submit" aria-label="Save image link" title="Save image link" disabled={!!savingImage || !imageDraft.trim()}><NavIcon name="check" size={17} /></button><button type="button" aria-label={imageDraft ? 'Clear image link draft' : 'Remove image link'} title={imageDraft ? 'Clear image link draft' : 'Remove image link'} disabled={!!savingImage || (!imageDraft && !info?.imageUrl)} onclick={() => { if (imageDraft) imageDrafts[note] = ''; else onRemoveImage(note); }}><NavIcon name="close" size={17} /></button></div><p class="image-link-tip">Image tip: When adding a note image link, try Parfumo first if it has a suitable photo; its images are often clearer than Fragrantica’s.</p></form>
-              <button type="button" class="delete-action" onclick={() => onDelete(note)}>Delete note</button>
+              <button type="button" class="delete-action" onclick={(event) => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                onDelete(note);
+              }}><NavIcon name="trash" size={17} />Delete note</button>
             </div>
           </details>
           <div class="note-portrait" class:missing-portrait={!info?.imageUrl}>
@@ -257,6 +176,13 @@
     {#if pageCount > 1}<nav class="pagination" aria-label="Perfume notes pagination"><span>Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, visibleNotes.length)} of {visibleNotes.length}</span><div><button type="button" disabled={page === 1} onclick={() => onChangePage(page - 1)}>Previous</button><span aria-live="polite">Page {page} of {pageCount}</span><button type="button" disabled={page === pageCount} onclick={() => onChangePage(page + 1)}>Next</button></div></nav>{/if}
   {/if}
 </div>
+
+{#if editor}
+  <NoteEditDialog
+    note={editor.name} info={editor.info} needsReview={editor.needsReview}
+    {onRename} {onSaveCategories} {onSetImage} {onRemoveImage} onClose={closeEditor}
+  />
+{/if}
 
 <style>
   .note-library-toolbar { flex-wrap: wrap; }
@@ -289,7 +215,6 @@
     font-weight: 650;
     pointer-events: none;
   }
-  .review-edit-hint { color: var(--color-muted); font-size: var(--text-xs); }
   .note-toolbar-actions { flex-wrap: wrap; }
   .note-toolbar-actions > span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
   .new-note-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: var(--space-xs); }
@@ -320,26 +245,37 @@
   .note-menu > summary::-webkit-details-marker { display: none; }
   .note-menu-panel {
     position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
+    top: calc(100% + var(--space-xs));
+    inset-inline-end: 0;
     display: grid;
-    gap: 7px;
-    width: min(232px, calc(100vw - 48px));
-    padding: 11px;
+    width: max-content;
+    min-width: 11rem;
+    padding: var(--space-2xs);
     border: 1px solid var(--glass-line);
     border-radius: var(--radius-menu);
     background: var(--glass-sheen), var(--color-card);
     box-shadow: var(--glass-float);
-    text-align: left;
   }
-  .note-menu-panel .note-actions { display: grid; gap: 4px; margin: 0; }
-  .note-menu-panel .note-actions :is(button, a), .note-menu-panel > .delete-action { display: block; width: 100%; padding: 9px 11px; border: 1px solid color-mix(in oklab, var(--glass-rim) 40%, transparent); border-radius: 13px; background: color-mix(in oklab, var(--color-card) 28%, transparent); box-shadow: inset 0 1px 0 color-mix(in oklab, white 24%, transparent); color: var(--color-ink); text-align: left; text-decoration: none; font-size: var(--text-sm); font-weight: 650; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .note-menu-panel .note-actions :is(button, a):hover, .note-menu-panel > .delete-action:hover { border-color: var(--glass-rim); }
-  .note-menu-panel .delete-action { color: var(--color-error) !important; }
-  .note-menu-panel .note-actions a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
-  .image-link-tip { color: var(--color-muted); font-size: var(--text-xs); }
 
-  .note-card:has(.note-suggestions), .note-card:has(.note-menu[open]) { z-index: 4; }
+  .note-menu-panel :is(button, a) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 44px;
+    padding: var(--space-xs) var(--space-sm);
+    border: 0;
+    border-radius: var(--radius-input);
+    background: transparent;
+    color: var(--color-ink);
+    text-align: start;
+    text-decoration: none;
+    font-size: var(--text-sm);
+    font-weight: 650;
+  }
+
+  .note-menu-panel :is(button, a):hover { background: var(--glass-selection); }
+  .note-menu-panel .delete-action { color: var(--color-error); }
+  .note-card:has(.note-menu[open]) { z-index: 4; }
 
   .note-portrait {
     position: relative;
@@ -409,107 +345,7 @@
     background: color-mix(in oklab, var(--color-card) 54%, transparent);
   }
 
-  .note-actions {
-    display: flex;
-    justify-content: space-evenly;
-    gap: var(--space-2xs);
-    margin-top: var(--space-md);
-  }
-
-  .note-actions :is(button, a) {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-input);
-    background: transparent;
-    color: var(--color-ink-2);
-    text-align: center;
-    text-decoration: none;
-    font-size: .6875rem;
-    font-weight: 650;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-  }
-
-  .image-link-field button {
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--glass-rim);
-    border-radius: 50%;
-    background: var(--note-control);
-    box-shadow: var(--glass-polish);
-  }
-
-  .image-link-field button:hover:not(:disabled) { border-color: currentColor; }
-
-  .rename-note-form, .note-category-form {
-    margin-top: var(--space-md);
-    text-align: left;
-  }
-
-  .image-link-form {
-    display: grid;
-    gap: 6px;
-    margin-top: var(--space-md);
-    text-align: left;
-  }
-
-  .image-link-form label {
-    padding-inline: var(--space-sm);
-    color: var(--color-ink-2);
-    font-size: var(--text-xs);
-    font-weight: 650;
-  }
-
-  .image-link-field {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 44px;
-    padding: 3px;
-    border: 1px solid var(--glass-rim);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--note-control) 45%, transparent);
-    box-shadow: inset 0 2px 6px var(--color-shadow);
-  }
-
-  .image-link-field input {
-    flex: 1;
-    width: 0;
-    min-width: 0;
-    min-height: 36px;
-    padding: 0 0 0 var(--space-sm);
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--color-ink);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-  }
-
-  .image-link-field button { flex: 0 0 36px; height: 36px; padding: 0; color: var(--color-ink); }
-  .image-link-field button:disabled { opacity: .45; }
-
   @media (pointer: coarse) {
     .note-menu > summary { width: 44px; height: 44px; }
-    .image-link-field button { flex-basis: 44px; height: 44px; }
-  }
-
-  @media (forced-colors: active) {
-    .notes-grid .note-card, .image-link-field, .image-link-field button {
-      border-color: CanvasText;
-    }
-  }
-
-  .note-suggestions button {
-    padding: var(--space-xs);
-    font-size: var(--text-sm);
-    text-decoration: none;
-    overflow-wrap: anywhere;
   }
 </style>

@@ -180,12 +180,6 @@
   let parfumoResultsOpen = $state(false);
   let highlightedParfumoIndex = $state(-1);
   let noteSearchVersion = 0;
-  let editingNote = $state('');
-  let editedNoteName = $state('');
-  let savingNoteImage = $state('');
-  let noteImageDrafts = $state<Record<string, string>>({});
-  let editingNoteCategories = $state('');
-  let noteCategoryDraft = $state('');
   let refreshingNoteMetadata = $state<'missing' | 'existing' | null>(null);
   let noteMetadataProgress = $state<NoteMetadataProgress | null>(null);
   const pendingNoteMetadata: Partial<Record<'missing' | 'existing', NoteMetadataCandidate[]>> = {};
@@ -678,15 +672,19 @@
     } catch (e) { error = String(e); }
     finally { savingParfumoNote = false; }
   }
-  async function renameNote(oldName: string) {
-    error = ''; success = '';
-    try {
-      const renamed = await backend.renameNote(oldName, editedNoteName);
-      replaceNoteLocally(renamed, oldName);
-      entries = await backend.listFragrances();
-      success = `${oldName} renamed to ${renamed.name}.`;
-      editingNote = ''; editedNoteName = '';
-    } catch (e) { error = String(e); }
+  async function renameNote(oldName: string, name: string) {
+    const renamed = await backend.renameNote(oldName, name);
+    replaceNoteLocally(renamed, oldName);
+    const asciiLower = (value: string) => value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+    const oldKey = asciiLower(oldName);
+    const replaceName = (names: string[]) => names.map((note) => asciiLower(note) === oldKey ? renamed.name : note);
+    entries = entries.map((entry) => ({
+      ...entry,
+      topNotes: replaceName(entry.topNotes),
+      heartNotes: replaceName(entry.heartNotes),
+      baseNotes: replaceName(entry.baseNotes),
+    }));
+    return renamed;
   }
   async function deleteNote(name: string) {
     if (!window.confirm(`Are you sure you want to delete the note "${name}"? It will also be removed from all fragrances.`)) return;
@@ -708,38 +706,20 @@
     thumbnail.searchParams.set('aspect_ratio', '1:1');
     return thumbnail.toString();
   }
-  async function setNoteImage(note: string) {
-    if (savingNoteImage) return;
-    const imageUrl = noteImageDrafts[note] ?? '';
-    error = ''; success = '';
-    savingNoteImage = note;
-    try {
-      const updated = await backend.setNoteImage(note, imageUrl);
-      replaceNoteLocally(updated);
-      noteImageDrafts[note] = '';
-      success = `Image link saved for ${note}.`;
-    } catch (e) { error = String(e); }
-    finally { savingNoteImage = ''; }
+  async function setNoteImage(note: string, imageUrl: string) {
+    const updated = await backend.setNoteImage(note, imageUrl);
+    replaceNoteLocally(updated);
+    return updated;
   }
   async function removeNoteImage(note: string) {
-    if (savingNoteImage) return;
-    error = ''; success = '';
-    savingNoteImage = note;
-    try {
-      const updated = await backend.removeNoteImage(note);
-      replaceNoteLocally(updated);
-      success = `Image removed from ${note}.`;
-    } catch (e) { error = String(e); }
-    finally { savingNoteImage = ''; }
+    const updated = await backend.removeNoteImage(note);
+    replaceNoteLocally(updated);
+    return updated;
   }
-  async function saveNoteCategories(note: string) {
-    error = ''; success = '';
-    try {
-      const updated = await backend.setNoteCategories(note, noteCategoryDraft);
-      replaceNoteLocally(updated);
-      if (editingNoteCategories === note) editingNoteCategories = '';
-      success = `Categories saved for ${note}.`;
-    } catch (e) { error = String(e); }
+  async function saveNoteCategories(note: string, draft: string) {
+    const updated = await backend.setNoteCategories(note, draft);
+    replaceNoteLocally(updated);
+    return updated;
   }
   async function refreshNoteMetadata(scope: 'missing' | 'existing', interactive = true) {
     if (refreshingNoteMetadata) return;
@@ -1138,13 +1118,12 @@
         bind:search={noteSearch} bind:sort={noteSort} bind:newNoteName results={parfumoNotes}
         bind:resultsOpen={parfumoResultsOpen} bind:highlightedResult={highlightedParfumoIndex}
         searching={searchingParfumoNotes} searchError={parfumoNoteError} savingResult={savingParfumoNote} status={parfumoStatus}
-        bind:editingNote bind:editedNoteName savingImage={savingNoteImage} bind:imageDrafts={noteImageDrafts}
-        bind:editingCategories={editingNoteCategories} bind:categoryDraft={noteCategoryDraft}
         refreshingMetadata={refreshingNoteMetadata} metadataProgress={noteMetadataProgress} {success} {error} {csvReport} {csvBusy} bind:listElement={noteListElement}
         onImport={(event) => importCsv(event, 'notes')} onExport={() => exportCsv('notes')} onCreate={createNote}
         onResultKeydown={handleParfumoNoteKeydown} onSelectResult={selectParfumoNote} onRefreshMetadata={refreshNoteMetadata}
         onStartFragrance={startNew} onRename={renameNote} onDelete={deleteNote} onSaveCategories={saveNoteCategories}
         onSetImage={setNoteImage} onRemoveImage={removeNoteImage} onChangePage={changeNotePage} onOpenNote={openNote}
+        onSaved={(name) => { error = ''; success = `Changes saved for ${name}.`; }}
       />
     {:else if view === 'references'}
       {#key restoreVersion}<ReferencesScreen />{/key}
